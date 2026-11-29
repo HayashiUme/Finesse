@@ -54,3 +54,5 @@ select option{background:var(--surface);color:var(--ink)}
 
 /* Keep the connection form centered after removing the promotional intro column. */
 .setup-layout{grid-template-columns:minmax(0,430px);justify-content:center}
+
+.player-friend-code{display:inline-flex;align-items:center;width:max-content;max-width:100%;margin-top:4px;padding:2px 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface-soft);color:var(--text-secondary);font:9px 'DM Mono',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
