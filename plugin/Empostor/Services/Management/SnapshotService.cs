@@ -65,10 +65,11 @@ public sealed class SnapshotService
 
     private static PlayerDto ToPlayer(Empostor.Api.Net.IClientPlayer player)
     {
-        var state = player.Character?.PlayerInfo;
+        // Client.Name is the connection name
+        // HostOnly mods can rewrite the player name.
         return new PlayerDto(
             player.Client.Id,
-            state?.PlayerName ?? player.Client.Name,
+            player.Client.Name,
             player.Game.Code.Code,
             player.IsHost,
             player.Game.GameState == GameStates.Started, Address(player.Client), player.Client.FriendCode,

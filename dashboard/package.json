@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && tsc -p tsconfig.node.json && vite build",
     "preview": "vite preview",
     "test:i18n": "node scripts/check-locales.mjs",
-    "test:connections": "node scripts/check-connections.mjs"
+    "test:connections": "node scripts/check-connections.mjs",
+    "test:player-names": "node scripts/check-player-names.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.66.0",
