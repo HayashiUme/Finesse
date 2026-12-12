@@ -29,4 +29,4 @@ cp .env.example .env
 docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
-Then open `http://localhost:4173`. For published images, static hosting, and server plugin setup, see the [English startup guide](docs/readmes/README.en.md) or [简体中文启动指南](docs/readmes/README.zh-CN.md).
+Then open `http://localhost:4173`. For published images, static hosting, and server plugin setup, see the [English startup guide](https://finesse.docs.hayashiume.top/) or [简体中文启动指南](https://finesse.docs.hayashiume.top/zh-CN/).
