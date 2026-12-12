@@ -1,5 +1,5 @@
 import i18n, { LocalizedError } from '../localization/i18n.ts'
-import type { AuditEntry, Connection, Snapshot, AuthUser, AuthChallenge, LoginResponse, ManagedUser, ReportFeed, BanFeed, BanRequest, CommandResult, ServerInfo, PluginInfo, ExtensionSummary, ExtensionPageData } from '../types/types.ts'
+import type { ChatArchive, ChatHistory, AuditEntry, Connection, Snapshot, AuthUser, AuthChallenge, LoginResponse, ManagedUser, ReportFeed, BanFeed, BanRequest, CommandResult, ServerInfo, PluginInfo, ExtensionSummary, ExtensionPageData } from '../types/types.ts'
 
 export function normalizeConnection(value: Connection, enforceHttps = true): Connection {
   const name = value.name.trim()
@@ -114,6 +114,8 @@ export const fetchReports = (connection: Connection, signal?: AbortSignal) => ge
 
 
 const authErrorKeys = {
+  chatCodeInvalid: 'chatCodeInvalid', chatDateInvalid: 'chatDateInvalid', chatCursorInvalid: 'chatCursorInvalid',
+  chatArchiveUnavailable: 'chatArchiveUnavailable', chatRecipientInvalid: 'chatRecipientInvalid', chatRecipientUnavailable: 'chatRecipientUnavailable',
   banInvalid: 'banInvalid', banLimit: 'banLimit', banStoreUnavailable: 'banStoreUnavailable', messageInvalid: 'messageInvalid',
   usernameInvalid: 'usernameInvalid', passwordPolicy: 'passwordPolicy', usernameTaken: 'usernameTaken',
   userLimitReached: 'userLimitReached', avatarInvalid: 'avatarInvalid', accountStoreUnavailable: 'accountStoreUnavailable',
@@ -156,7 +158,7 @@ export const updateAvatar = async (connection: Connection, avatar: string | null
 export const fetchBans = (connection: Connection, signal?: AbortSignal) => getJson<BanFeed>(connection, '/api/v1/bans', signal)
 export const addBan = async (connection: Connection, ban: BanRequest): Promise<CommandResult> => JSON.parse(await request(connection, '/api/v1/bans', ban, true))
 export const removeBan = (connection: Connection, id: string) => request(connection, '/api/v1/bans/' + encodeURIComponent(id), undefined, 'DELETE')
-export const sendMessage = async (connection: Connection, message: string, code?: string): Promise<CommandResult> => JSON.parse(await request(connection, code ? '/api/v1/games/' + encodeURIComponent(code) + '/message' : '/api/v1/broadcast', { message }, true))
+export const sendMessage = async (connection: Connection, message: string, code?: string, recipientClientId?: number): Promise<CommandResult> => JSON.parse(await request(connection, code ? '/api/v1/games/' + encodeURIComponent(code) + '/message' : '/api/v1/broadcast', { message, recipientClientId }, true))
 export const fetchServerInfo = (connection: Connection, signal?: AbortSignal) => getJson<ServerInfo>(connection, '/api/v1/server', signal)
 export const fetchPlugins = (connection: Connection, signal?: AbortSignal) => getJson<PluginInfo[]>(connection, '/api/v1/plugins', signal)
 export const setPluginEnabled = async (connection: Connection, id: string, enabled: boolean) =>
@@ -170,3 +172,11 @@ export const fetchExtensionPage = (connection: Connection, pluginId: string, pag
   getJson<ExtensionPageData>(connection, `/api/v1/extensions/${encodeURIComponent(pluginId)}/pages/${encodeURIComponent(pageId)}`, signal, extensionLanguageHeader())
 export const runExtensionAction = (connection: Connection, pluginId: string, actionId: string, payload: object = {}) =>
   request(connection, `/api/v1/extensions/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(actionId)}`, payload, true, undefined, extensionLanguageHeader())
+
+export const fetchChatArchives = (connection: Connection, signal?: AbortSignal) => getJson<ChatArchive[]>(connection, '/api/v1/chats', signal)
+export const fetchChatHistory = (connection: Connection, code: string, date?: string, before?: string, signal?: AbortSignal) => {
+  const query = new URLSearchParams()
+  if (date) query.set('date', date)
+  if (before) query.set('before', before)
+  return getJson<ChatHistory>(connection, `/api/v1/games/${encodeURIComponent(code)}/chat?${query}`, signal)
+}

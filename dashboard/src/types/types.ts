@@ -71,3 +71,11 @@ export type ExtensionFormField = { key: string; label: string; type: 'text' | 'u
 export type ExtensionSection = { type: 'stats' | 'table' | 'json' | 'form'; title: string; dataPath?: string | null; columns?: string[] | null; fields?: ExtensionFormField[] | null; actionId?: string | null }
 export type ExtensionAction = { id: string; label: string; handler: string; mutating: boolean; confirm?: string | null }
 export type ExtensionPageData = { pluginId: string; pageId: string; data: unknown }
+
+export type ChatMessage = {
+  id: string; timestamp: string; code: string; sessionId: string
+  source: 'player' | 'panel'; senderClientId: number | null; senderName: string; message: string
+  audience: 'room' | 'private' | 'host'; recipientClientId: number | null; recipientName: string | null
+}
+export type ChatHistory = { code: string; date: string; dates: string[]; messages: ChatMessage[]; hasMore: boolean }
+export type ChatArchive = { code: string; dates: string[] }

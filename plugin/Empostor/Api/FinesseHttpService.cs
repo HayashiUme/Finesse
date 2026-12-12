@@ -14,6 +14,7 @@ public sealed class FinesseHttpService : BackgroundService
     private readonly AuthenticationService _authentication;
     private readonly SnapshotService _snapshots;
     private readonly ReportService _reports;
+    private readonly ChatService _chats;
     private readonly ManagementService _management;
     private readonly PluginManagementService? _plugins;
     private readonly InterfaceService _interfaces;
@@ -30,12 +31,14 @@ public sealed class FinesseHttpService : BackgroundService
         ReportService reports,
         InterfaceService interfaces,
         ExtensionPluginService extensions,
+        ChatService chats,
         PluginManagementService? plugins = null)
     {
         _options = options;
         _authentication = authentication;
         _snapshots = snapshots;
         _reports = reports;
+        _chats = chats;
         _interfaces = interfaces;
         _extensions = extensions;
         _management = management;
@@ -171,7 +174,7 @@ public sealed class FinesseHttpService : BackgroundService
         var path = NormalizePath(request.Url?.AbsolutePath);
         if (request.HttpMethod == "GET" && path == "/index")
         {
-            var html = _interfaces.ReadHelloPage() ?? "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Empostor</title><body><main><h1>Empostor server</h1><p>The server is online.</p></main></body></html>";
+            var html = _interfaces.ReadHelloPage() ?? "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Impostor</title><body><main><h1>Impostor server</h1><p>The server is online.</p></main></body></html>";
             await WriteTextAsync(context.Response, html, "text/html; charset=utf-8");
         }
         else if (request.HttpMethod == "GET" && path == "/v2/api/games")
@@ -278,6 +281,15 @@ public sealed class FinesseHttpService : BackgroundService
         else if (request.HttpMethod == "GET" && path == "/api/v1/games")
         {
             await WriteJsonAsync(context.Response, _snapshots.GetSnapshot().Games);
+        }
+        else if (request.HttpMethod == "GET" && path == "/api/v1/chats")
+        {
+            await WriteJsonAsync(context.Response, await _chats.GetArchivesAsync(cancellationToken));
+        }
+        else if (request.HttpMethod == "GET" && path.StartsWith("/api/v1/games/", StringComparison.Ordinal) && path.EndsWith("/chat", StringComparison.Ordinal))
+        {
+            var chatCode = path["/api/v1/games/".Length..^"/chat".Length];
+            await WriteJsonAsync(context.Response, await _chats.GetHistoryAsync(chatCode, request.QueryString["date"], request.QueryString["before"], cancellationToken));
         }
         else if (request.HttpMethod == "GET" && path == "/api/v1/players")
         {
@@ -408,7 +420,7 @@ public sealed class FinesseHttpService : BackgroundService
         else if (request.HttpMethod == "POST" && path == "/api/v1/broadcast")
         {
             var body = await ReadJsonAsync<MessageRequest>(request, 4096, cancellationToken);
-            await WriteJsonAsync(context.Response, await _management.ExecuteAsync("broadcast", "all", null, body.Message, null, cancellationToken));
+            await WriteJsonAsync(context.Response, await _management.ExecuteAsync("broadcast", "all", null, body.Message, null, cancellationToken, recipientClientId: body.RecipientClientId, senderName: user!.Username));
         }
         else if (request.HttpMethod == "POST" && TryParsePlayerAction(path, out var clientId, out var action))
         {
@@ -424,7 +436,7 @@ public sealed class FinesseHttpService : BackgroundService
             if (gameAction == "message")
             {
                 var body = await ReadJsonAsync<MessageRequest>(request, 4096, cancellationToken);
-                await WriteJsonAsync(context.Response, await _management.ExecuteAsync("message", code, null, body.Message, null, cancellationToken));
+                await WriteJsonAsync(context.Response, await _management.ExecuteAsync("message", code, null, body.Message, null, cancellationToken, recipientClientId: body.RecipientClientId, senderName: user!.Username));
                 return;
             }
             bool? isPublic = null;

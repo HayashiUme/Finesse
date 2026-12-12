@@ -15,13 +15,13 @@ public sealed class ManagementException(int status, string message) : Exception(
     public int Status { get; } = status;
 }
 
-public sealed record MessageRequest(string? Message);
+public sealed record MessageRequest(string? Message, int? RecipientClientId = null);
 public sealed record KickRequest(string? Reason);
 public sealed record CommandResult(int Delivered, int Skipped, int Failed);
 
 public sealed class ManagementService : BackgroundService
 {
-    private sealed record Command(string Action, string Target, bool? IsPublic, string? Message, BanRequest? Ban, string? Reason, TaskCompletionSource<CommandResult> Completion, CancellationToken RequestToken);
+    private sealed record Command(string Action, string Target, bool? IsPublic, string? Message, BanRequest? Ban, string? Reason, int? RecipientClientId, string? SenderName, TaskCompletionSource<CommandResult> Completion, CancellationToken RequestToken);
     private readonly Channel<Command> _commands = Channel.CreateBounded<Command>(new BoundedChannelOptions(64) { SingleReader = true });
     private readonly ConcurrentQueue<AuditEntry> _audit = new();
     private readonly object _auditGate = new();
@@ -30,14 +30,16 @@ public sealed class ManagementService : BackgroundService
     private readonly IGameManager _games;
     private readonly IClientManager _clients;
     private readonly BanService _bans;
+    private readonly ChatService _chats;
     private bool _auditPersistenceAvailable = true;
 
-    public ManagementService(IGameManager games, IClientManager clients, ILogger<ManagementService> logger, BanService bans, string? auditPath = null)
+    public ManagementService(IGameManager games, IClientManager clients, ILogger<ManagementService> logger, BanService bans, ChatService chats, string? auditPath = null)
     {
         _games = games;
         _clients = clients;
         _logger = logger;
         _bans = bans;
+        _chats = chats;
         var path = auditPath ?? FinesseDataPaths.GetFile("audit.json", "finesse-audit.json");
         _auditStore = new JsonFileDataStore<AuditEntry[]>(path);
         try
@@ -72,14 +74,15 @@ public sealed class ManagementService : BackgroundService
 
     public BanFeed GetBans() => _bans.GetAll();
 
-    public async Task<CommandResult> ExecuteAsync(string action, string target, bool? isPublic, string? message, BanRequest? ban, CancellationToken cancellationToken, string? reason = null)
+    public async Task<CommandResult> ExecuteAsync(string action, string target, bool? isPublic, string? message, BanRequest? ban, CancellationToken cancellationToken, string? reason = null, int? recipientClientId = null, string? senderName = null)
     {
+        if (recipientClientId is not null && action != "message") throw new ManagementException(400, "chatRecipientInvalid");
         if (action is "message" or "broadcast" && (string.IsNullOrWhiteSpace(message) || message.Length > 250 || message.Any(char.IsControl)))
             throw new ManagementException(400, "messageInvalid");
         if (action == "kick" && (reason?.Length > 200 || reason?.Any(char.IsControl) == true))
             throw new ManagementException(400, "kickReasonInvalid");
         var completion = new TaskCompletionSource<CommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_commands.Writer.TryWrite(new Command(action, target, isPublic, message?.Trim(), ban, reason?.Trim(), completion, cancellationToken)))
+        if (!_commands.Writer.TryWrite(new Command(action, target, isPublic, message?.Trim(), ban, reason?.Trim(), recipientClientId, senderName, completion, cancellationToken)))
             throw new ManagementException(503, "Command queue is full or shutting down; try again later.");
         return await completion.Task;
     }
@@ -140,7 +143,16 @@ public sealed class ManagementService : BackgroundService
             foreach (var room in targets)
             {
                 if (room.Host?.Character is not { } character) { skipped++; continue; }
-                try { await character.SendChatAsync("[Server] " + command.Message); delivered++; }
+                var recipient = command.RecipientClientId is { } recipientId ? room.GetClientPlayer(recipientId) : null;
+                if (command.RecipientClientId is not null && recipient?.Character is null)
+                    throw new ManagementException(409, "chatRecipientUnavailable");
+                try
+                {
+                    if (recipient is not null) await character.SendChatToPlayerAsync("[Server] " + command.Message, recipient.Character);
+                    else await character.SendChatAsync("[Server] " + command.Message);
+                    delivered++;
+                    _chats.RecordPanelMessage(room, command.SenderName ?? "Administrator", command.Message!, recipient?.Client.Id, recipient?.Client.Name);
+                }
                 catch (Exception ex) { failed++; _logger.LogWarning(ex, "Message to room {Code} failed", room.Code.Code); }
             }
             return new(delivered, skipped, failed);
@@ -171,6 +183,8 @@ public sealed class ManagementService : BackgroundService
 
     private void Record(Command command, bool success, string detail)
     {
+        if (command.RecipientClientId is { } recipientId) detail += $"; recipient={recipientId}";
+        if (command.SenderName is { } sender) detail += $"; administrator={sender}";
         AddAudit(new(DateTimeOffset.UtcNow, command.Action, command.Target, success, detail));
         _logger.LogInformation("Finesse audit: {Action} {Target}, success={Success}", command.Action, command.Target, success);
     }

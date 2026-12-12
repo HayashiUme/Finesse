@@ -1,13 +1,14 @@
-import { Presence } from '../../components/Motion.tsx'
+import { Presence, Toast } from '../../components/Motion.tsx'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Ban, Info, Megaphone, Plus, Search, Send, ShieldCheck, Trash2 } from 'lucide-react'
-import { addBan, fetchBans, fetchServerInfo, removeBan, sendMessage } from '../../lib/api.ts'
+import { addBan, fetchBans, fetchChatArchives, fetchServerInfo, removeBan, sendMessage } from '../../lib/api.ts'
 import { errorMessage } from '../../localization/i18n.ts'
 import { Modal } from '../connections/ConnectionUI.tsx'
 import ReportsPanel from '../reports/ReportsPanel.tsx'
-import type { BanRequest, CommandResult, Connection, Game, Player } from '../../types/types.ts'
+import type { BanRequest, Connection, Game, Player } from '../../types/types.ts'
+import ChatPanel from '../chat/ChatPanel.tsx'
 import './management.css'
 
 export function BanEditor({ connection, initial, onSaved }: { connection: Connection; initial?: Pick<BanRequest, 'kind' | 'value'>; onSaved: () => void }) {
@@ -78,29 +79,36 @@ export function MessageComposer({ connection, code }: { connection: Connection; 
   const client = useQueryClient()
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const [result, setResult] = useState<CommandResult | null>(null)
+  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (pending || !message.trim() || (!code && !window.confirm(t('confirmBroadcast')))) return
-    setPending(true); setError(null); setResult(null)
-    try { setResult(await sendMessage(connection, message.trim(), code)); setMessage(''); await client.invalidateQueries({ queryKey: ['audit', connection] }) }
-    catch (failure) { setError(failure) }
+    setPending(true)
+    try {
+      const result = await sendMessage(connection, message.trim(), code)
+      setNotice({ text: t('messageResult', result), error: result.failed > 0 || result.skipped > 0 || result.delivered === 0 })
+      if (result.delivered > 0) setMessage('')
+      await Promise.all([client.invalidateQueries({ queryKey: ['audit', connection] }), client.invalidateQueries({ queryKey: ['chat', connection] })])
+    } catch (failure) { setNotice({ text: errorMessage(failure), error: true }) }
     finally { setPending(false) }
   }
   return <form className="management-form message-composer" onSubmit={event => void submit(event)}>
     <label>{t('messageContent')}<textarea required maxLength={250} rows={4} value={message} disabled={pending} onChange={event => setMessage(event.target.value.replace(/[\r\n\t]/g, ' '))} placeholder={t('messagePlaceholder')} /></label>
     <div className="composer-footer"><small>{message.length} / 250</small><button className="primary-btn" disabled={pending || !message.trim()}><Send size={14} />{t(pending ? 'sendingMessage' : code ? 'sendRoomMessage' : 'broadcastMessage')}</button></div>
-    {error != null && <div className="setup-error" role="alert">{errorMessage(error)}</div>}
-    {result && <p className={result.failed || result.skipped || !result.delivered ? 'report-warning' : 'command-result'} role="status">{t('messageResult', { delivered: result.delivered, skipped: result.skipped, failed: result.failed })}</p>}
-    <p className="modal-copy">{t('messageDeliveryNote')}</p>
+    <Presence>{notice && <Toast notificationKey={notice} onDismiss={() => setNotice(null)} role={notice.error ? 'alert' : 'status'}>{notice.text}</Toast>}</Presence>
   </form>
 }
 
 export function MessagesPanel({ connection, games }: { connection: Connection; games: Game[] }) {
   const { t } = useTranslation()
   const [code, setCode] = useState('')
-  return <section className="dashboard-panel messages-panel"><div className="dashboard-panel-head"><div><h2><Megaphone size={18} />{t('navMessages')}</h2></div></div><div className="management-body"><label className="message-destination">{t('messageDestination')}<select value={code} onChange={event => setCode(event.target.value)}><option value="">{t('allRooms')}</option>{games.map(game => <option key={game.code} value={game.code}>{game.code} · {game.hostName ?? t('unknown')}</option>)}{code && !games.some(game => game.code === code) && <option value={code}>{code} · {t('roomOffline')}</option>}</select></label><MessageComposer key={code} connection={connection} code={code || undefined} /></div></section>
+  const archives = useQuery({ queryKey: ['chat-archives', connection], queryFn: ({ signal }) => fetchChatArchives(connection, signal), refetchInterval: 5000, retry: false })
+  const codes = [...new Set([...games.map(game => game.code), ...(archives.data ?? []).map(archive => archive.code), ...(code ? [code] : [])])].sort()
+  return <section className="dashboard-panel messages-panel"><div className="dashboard-panel-head"><h2><Megaphone size={18} />{t('navMessages')}</h2></div><div className="management-body">
+    <label className="message-destination">{t('messageDestination')}<select value={code} onChange={event => setCode(event.target.value)}><option value="">{t('allRooms')}</option>{codes.map(room => { const game = games.find(game => game.code === room); return <option key={room} value={room}>{room} · {game ? game.hostName ?? t('unknown') : t('roomOffline')}</option> })}</select></label>
+    {archives.isError && <p className="setup-error" role="alert">{errorMessage(archives.error)}</p>}
+    {code ? <ChatPanel key={code} connection={connection} code={code} game={games.find(game => game.code === code)} /> : <MessageComposer connection={connection} />}
+  </div></section>
 }
 
 export function ServerInfoPanel({ connection }: { connection: Connection }) {
