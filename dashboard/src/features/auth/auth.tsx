@@ -80,12 +80,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; window.removeEventListener('finesse-session-expired', expired) }
   }, [])
 
-  useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(null), 3000)
-    return () => window.clearTimeout(timer)
-  }, [notice])
-
   return <AuthContext.Provider value={{ sessions, checking, forget,
     signedIn: (server, session, login) => { clearQueries(); updateSessions(previous => ({ ...previous, [server.id]: session })); setLogoutWarning(false); setNotice(login) },
     signOut: async server => {
@@ -96,5 +90,5 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       catch { setLogoutWarning(true) }
     },
     setUser: (id, user) => updateSessions(previous => previous[id] ? { ...previous, [id]: { ...previous[id], user } } : previous),
-  }}>{children}<Presence>{notice && <Toast className="login-toast"><div><b>{t('panelLoginTitle')}</b><p>{t('loginIp')}: {notice.ip}</p><p>{t('loginLocation')}: {notice.location === 'local' ? t('loginLocationLocal') : notice.location ?? t('loginLocationUnavailable')}</p><small>{new Date(notice.timestamp).toLocaleString(i18n.resolvedLanguage)}</small></div></Toast>}</Presence><Presence>{logoutWarning && <Toast className="login-toast" role="alert" onDismiss={() => setLogoutWarning(false)}><span>{t('signOutOffline')}</span></Toast>}</Presence></AuthContext.Provider>
+  }}>{children}<Presence>{notice && <Toast className="login-toast" notificationKey={notice} onDismiss={() => setNotice(null)}><div><b>{t('panelLoginTitle')}</b><p>{t('loginIp')}: {notice.ip}</p><p>{t('loginLocation')}: {notice.location === 'local' ? t('loginLocationLocal') : notice.location ?? t('loginLocationUnavailable')}</p><small>{new Date(notice.timestamp).toLocaleString(i18n.resolvedLanguage)}</small></div></Toast>}</Presence><Presence>{logoutWarning && <Toast className="login-toast" role="alert" onDismiss={() => setLogoutWarning(false)}><span>{t('signOutOffline')}</span></Toast>}</Presence></AuthContext.Provider>
 }

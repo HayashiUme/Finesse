@@ -46,12 +46,13 @@ button:disabled { scale: 1; translate: none; }
 
 .toast.is-entering { animation: finesse-toast-in 300ms var(--motion-ease) both; }
 .toast.is-exiting { pointer-events: none; animation: finesse-toast-out 180ms ease-in both; }
-.toast { position: fixed; right: 24px; bottom: 24px; z-index: 31; display: flex; align-items: center; gap: 11px; padding: 12px 13px; border: 1px solid color-mix(in srgb, var(--accent-color) 34%, var(--line)); border-radius: 7px; background: var(--surface); color: var(--ink); box-shadow: var(--toast-shadow); }
+.toast { position: fixed; right: 24px; bottom: 24px; z-index: 31; display: flex; align-items: center; gap: 11px; padding: 12px 48px 12px 13px; border: 1px solid color-mix(in srgb, var(--accent-color) 34%, var(--line)); border-radius: 7px; background: var(--surface); color: var(--ink); box-shadow: var(--toast-shadow); }
 .toast > :first-child { min-width: 0; overflow-wrap: anywhere; }
-.toast.login-toast { width: min(390px, calc(100vw - 32px)); display: grid; grid-template-columns: minmax(0,1fr) 28px; align-items: start; padding: 14px 13px; }
+.toast.login-toast { width: min(390px, calc(100vw - 32px)); align-items: start; padding: 14px 48px 14px 13px; }
 .toast.login-toast p { margin: 4px 0; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .toast.login-toast small { color: var(--muted); font-size: 10px; }
-.toast.login-toast .icon-btn { width: 28px; height: 28px; }
+.toast .toast-dismiss { position: absolute; top: 7px; right: 7px; width: 28px; height: 28px; color: var(--muted); }
+.toast .toast-dismiss:hover { color: var(--ink); }
 .setup-form, .login-stage .auth-card { animation: finesse-modal-in 320ms var(--motion-ease) both; }
 
 @keyframes finesse-backdrop-in { from { opacity: 0; } to { opacity: 1; } }

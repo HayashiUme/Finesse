@@ -168,7 +168,7 @@ export default function ServerWorkspace({ connection, view, ...shell }: Workspac
 
     <Presence>{selectedPlayerId !== null && <Modal title={t('playerDetails')} onClose={() => setSelectedPlayerId(null)}>{selectedPlayer ? <PlayerDetails key={selectedPlayerId} player={selectedPlayer} connection={connection} /> : <p className="modal-copy">{t('playerOffline')}</p>}</Modal>}</Presence>
     <Presence>{kickTarget && <Modal title={t('kickPlayerTitle', { name: kickTarget.name })} onClose={() => { if (!pending) setKickTarget(null) }}><form className="kick-form" onSubmit={event => void submitKick(event)}><label>{t('kickReason')}<textarea autoFocus maxLength={200} rows={3} value={kickReason} onChange={event => setKickReason(event.target.value)} placeholder={t('kickReasonOptional')} /><small>{t('kickReasonHelp')}</small></label><div className="modal-actions"><button type="button" className="secondary-btn" disabled={pending} onClick={() => setKickTarget(null)}>{t('cancel')}</button><button className="danger-btn" disabled={pending}>{pending ? <LoaderCircle className="spin" size={15} /> : <LogOut size={15} />}{t(pending ? 'saving' : 'kickPlayer')}</button></div></form></Modal>}</Presence>
-    <Presence>{notice && <Toast onDismiss={() => setNotice(null)}><span>{errorMessage(notice)}</span></Toast>}</Presence>
+    <Presence>{notice && <Toast notificationKey={notice} onDismiss={() => setNotice(null)}><span>{errorMessage(notice)}</span></Toast>}</Presence>
   </AppShell>
 }
 

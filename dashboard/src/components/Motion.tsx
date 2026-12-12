@@ -73,11 +73,67 @@ export function TabBar({ selectionKey, children, className = '', ...props }: HTM
   }}>{children}</div>
 }
 
-export function Toast({ children, onDismiss, role = 'status', className = '' }: { children: ReactNode; onDismiss?: () => void; role?: 'status' | 'alert'; className?: string }) {
+export function Toast({ children, onDismiss, notificationKey, role = 'status', className = '' }: {
+  children: ReactNode
+  onDismiss: () => void
+  notificationKey?: unknown
+  role?: 'status' | 'alert'
+  className?: string
+}) {
   const { t } = useTranslation()
   const present = useIsPresent()
-  return createPortal(<div className={`toast ${className} ${present ? 'is-entering' : 'is-exiting'}`} role={present ? role : undefined} aria-hidden={!present || undefined}>
+  const ref = useRef<HTMLDivElement>(null)
+  const dismissRef = useRef(onDismiss)
+  useLayoutEffect(() => { dismissRef.current = onDismiss }, [onDismiss])
+
+  useEffect(() => {
+    const element = ref.current
+    if (!present || !element) return
+    let remaining = 3000
+    let started = 0
+    let timer: number | undefined
+    let hovered = element.matches(':hover')
+    let focused = element.contains(document.activeElement)
+    let dismissed = false
+    const pause = () => {
+      if (timer === undefined) return
+      window.clearTimeout(timer)
+      timer = undefined
+      remaining = Math.max(0, remaining - (performance.now() - started))
+    }
+    const resume = () => {
+      if (hovered || focused || dismissed || timer !== undefined) return
+      started = performance.now()
+      timer = window.setTimeout(() => {
+        timer = undefined
+        dismissed = true
+        dismissRef.current()
+      }, remaining)
+    }
+    const enter = () => { hovered = true; pause() }
+    const leave = () => { hovered = false; resume() }
+    const focus = () => { focused = true; pause() }
+    const blur = (event: FocusEvent) => {
+      focused = event.relatedTarget instanceof Node && element.contains(event.relatedTarget)
+      resume()
+    }
+    element.addEventListener('mouseenter', enter)
+    element.addEventListener('mouseleave', leave)
+    element.addEventListener('focusin', focus)
+    element.addEventListener('focusout', blur)
+    resume()
+    return () => {
+      pause()
+      element.removeEventListener('mouseenter', enter)
+      element.removeEventListener('mouseleave', leave)
+      element.removeEventListener('focusin', focus)
+      element.removeEventListener('focusout', blur)
+    }
+    // Only a new notification restarts the lifetime; polling and new callbacks do not.
+  }, [present, notificationKey])
+
+  return createPortal(<div ref={ref} className={`toast ${className} ${present ? 'is-entering' : 'is-exiting'}`} role={present ? role : undefined} aria-hidden={!present || undefined}>
     {children}
-    {onDismiss && <button className="icon-btn" title={t('dismiss')} aria-label={t('dismiss')} onClick={onDismiss} tabIndex={present ? undefined : -1}><X size={15} /></button>}
+    <button type="button" className="icon-btn toast-dismiss" title={t('dismiss')} aria-label={t('dismiss')} onClick={onDismiss} tabIndex={present ? undefined : -1}><X size={15} /></button>
   </div>, document.body)
 }
