@@ -29,3 +29,5 @@ examples/rauter-cluster/
 !docs/extensions.md
 !docs/readmes/
 !docs/readmes/**
+
+/dashboard/scripts/check-*.mjs

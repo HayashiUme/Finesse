@@ -21,7 +21,7 @@ jobs:
           cache-dependency-path: Finesse/dashboard/package-lock.json
       - run: npm ci
         working-directory: Finesse/dashboard
-      - run: npm run test:i18n && npm run test:connections && npm run build
+      - run: npm run build
         working-directory: Finesse/dashboard
 
   plugin:

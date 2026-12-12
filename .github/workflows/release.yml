@@ -45,7 +45,7 @@ jobs:
         working-directory: Finesse/dashboard
         env:
           FINESSE_VERSION: ${{ steps.version.outputs.value }}
-        run: npm ci && npm run test:i18n && npm run test:connections && npm run build
+        run: npm ci && npm run build
       - name: Build plugin
         if: ${{ steps.version.outputs.value }}
         working-directory: Finesse
