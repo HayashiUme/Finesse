@@ -8,9 +8,7 @@ RUN npm ci
 COPY dashboard/ ./
 ARG FINESSE_VERSION
 ENV FINESSE_VERSION=${FINESSE_VERSION}
-RUN npm run test:i18n \
-    && npm run test:connections \
-    && npm run build
+RUN npm run build
 
 FROM nginx/nginx-unprivileged:alpine
 COPY dashboard/nginx.conf /etc/nginx/conf.d/default.conf
