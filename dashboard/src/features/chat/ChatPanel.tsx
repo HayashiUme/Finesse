@@ -9,16 +9,16 @@ import type { Connection, Game } from '../../types/types.ts'
 import '../management/management.css'
 import './chat.css'
 
-export default function ChatPanel({ connection, code, game }: { connection: Connection; code: string; game?: Game }) {
+export default function ChatPanel({ connection, code, game, initialDate = '', initialMessageId }: { connection: Connection; code: string; game?: Game; initialDate?: string; initialMessageId?: string }) {
   const { t } = useTranslation()
-  const [date, setDate] = useState('')
+  const [date, setDate] = useState(initialDate)
   return <div className="room-chat">
-    <ChatTimeline connection={connection} code={code} game={game} date={date} onDate={setDate} />
+    <ChatTimeline connection={connection} code={code} game={game} date={date} onDate={setDate} initialMessageId={initialMessageId} />
     {!game && <p className="chat-offline">{t('chatArchiveOnly')}</p>}
   </div>
 }
 
-function ChatTimeline({ connection, code, game, date, onDate }: { connection: Connection; code: string; game?: Game; date: string; onDate: (date: string) => void }) {
+function ChatTimeline({ connection, code, game, date, onDate, initialMessageId }: { connection: Connection; code: string; game?: Game; date: string; onDate: (date: string) => void; initialMessageId?: string }) {
   const { t, i18n } = useTranslation()
   const client = useQueryClient()
   const [message, setMessage] = useState('')
@@ -27,12 +27,13 @@ function ChatTimeline({ connection, code, game, date, onDate }: { connection: Co
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
+  const didScrollToTarget = useRef(false)
   const olderHeight = useRef<number | null>(null)
   const query = useInfiniteQuery({
-    queryKey: ['chat', connection, code, date], initialPageParam: undefined as { before: string; date: string } | undefined,
-    queryFn: ({ pageParam, signal }) => fetchChatHistory(connection, code, pageParam?.date ?? (date || undefined), pageParam?.before, signal),
+    queryKey: ['chat', connection, code, date, initialMessageId], initialPageParam: undefined as { before: string; date: string } | undefined,
+    queryFn: ({ pageParam, signal }) => fetchChatHistory(connection, code, pageParam?.date ?? (date || undefined), pageParam?.before, signal, pageParam ? undefined : initialMessageId),
     getNextPageParam: last => last.hasMore && last.messages[0] ? { before: last.messages[0].id, date: last.date } : undefined,
-    refetchInterval: 1000, retry: false,
+    refetchInterval: date || initialMessageId ? false : 1000, retry: false,
   })
   const latest = query.data?.pages[0]
   const messages = query.data?.pages.slice().reverse().flatMap(page => page.messages) ?? []
@@ -42,6 +43,15 @@ function ChatTimeline({ connection, code, game, date, onDate }: { connection: Co
   useLayoutEffect(() => {
     const element = viewport.current
     if (!element) return
+    if (initialMessageId && !didScrollToTarget.current) {
+      const target = element.querySelector<HTMLElement>(`[data-chat-message="${initialMessageId}"]`)
+      if (target) {
+        target.scrollIntoView({ block: 'center' })
+        didScrollToTarget.current = true
+        atBottom.current = false
+        return
+      }
+    }
     if (olderHeight.current !== null) {
       element.scrollTop += element.scrollHeight - olderHeight.current
       olderHeight.current = null
@@ -83,7 +93,7 @@ function ChatTimeline({ connection, code, game, date, onDate }: { connection: Co
       {query.isPending ? <div className="chat-empty">{t('chatLoading')}</div> : messages.length === 0 && !query.isError ? <div className="chat-empty"><MessageSquare size={28} />{t('chatEmpty')}</div> : null}
       {messages.map((entry, index) => <div key={entry.id}>
         {(index === 0 || messages[index - 1].sessionId !== entry.sessionId) && <div className="chat-session">{t('chatSession')} · {new Date(entry.timestamp).toLocaleString(i18n.resolvedLanguage)}</div>}
-        <article className={`chat-entry ${entry.source === 'panel' ? 'chat-from-panel' : ''}`}>
+        <article data-chat-message={entry.id} className={`chat-entry ${entry.source === 'panel' ? 'chat-from-panel' : ''} ${entry.id === initialMessageId ? 'chat-entry-target' : ''}`}>
           <div className="chat-entry-meta"><b>{entry.senderName || t('unknown')}</b>{entry.source === 'panel' && <span className="chat-badge">{t('chatPanel')}</span>}<time dateTime={entry.timestamp}>{new Date(entry.timestamp).toLocaleTimeString(i18n.resolvedLanguage)}</time></div>
           {entry.audience !== 'room' && <div className="chat-audience">{t(entry.audience === 'host' ? 'chatToHost' : 'chatPrivate')} · {entry.recipientName || (entry.recipientClientId == null ? t('unknown') : `#${entry.recipientClientId}`)}</div>}
           <p className="chat-bubble">{entry.message}</p>

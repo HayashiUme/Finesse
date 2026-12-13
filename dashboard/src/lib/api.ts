@@ -1,5 +1,5 @@
 import i18n, { LocalizedError } from '../localization/i18n.ts'
-import type { ChatArchive, ChatHistory, AuditEntry, Connection, Snapshot, AuthUser, AuthChallenge, LoginResponse, ManagedUser, ReportFeed, BanFeed, BanRequest, CommandResult, ServerInfo, PluginInfo, ExtensionSummary, ExtensionPageData } from '../types/types.ts'
+import type { ChatArchive, ChatHistory, ChatSearchFilters, ChatSearchResult, AuditEntry, Connection, Snapshot, AuthUser, AuthChallenge, LoginResponse, ManagedUser, ReportFeed, BanFeed, BanRequest, CommandResult, ServerInfo, PluginInfo, ExtensionSummary, ExtensionPageData } from '../types/types.ts'
 
 export function normalizeConnection(value: Connection, enforceHttps = true): Connection {
   const name = value.name.trim()
@@ -174,9 +174,20 @@ export const runExtensionAction = (connection: Connection, pluginId: string, act
   request(connection, `/api/v1/extensions/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(actionId)}`, payload, true, undefined, extensionLanguageHeader())
 
 export const fetchChatArchives = (connection: Connection, signal?: AbortSignal) => getJson<ChatArchive[]>(connection, '/api/v1/chats', signal)
-export const fetchChatHistory = (connection: Connection, code: string, date?: string, before?: string, signal?: AbortSignal) => {
+export const searchChats = (connection: Connection, filters: ChatSearchFilters, offset: number, signal?: AbortSignal) => {
+  const query = new URLSearchParams()
+  if (filters.q.trim()) query.set('q', filters.q.trim())
+  if (filters.player.trim()) query.set('player', filters.player.trim())
+  if (filters.code) query.set('code', filters.code)
+  if (filters.from) query.set('from', new Date(filters.from).toISOString())
+  if (filters.to) query.set('to', new Date(filters.to).toISOString())
+  query.set('offset', String(offset)); query.set('limit', '50')
+  return getJson<ChatSearchResult>(connection, `/api/v1/chat-search?${query}`, signal)
+}
+export const fetchChatHistory = (connection: Connection, code: string, date?: string, before?: string, signal?: AbortSignal, around?: string) => {
   const query = new URLSearchParams()
   if (date) query.set('date', date)
   if (before) query.set('before', before)
+  if (around) query.set('around', around)
   return getJson<ChatHistory>(connection, `/api/v1/games/${encodeURIComponent(code)}/chat?${query}`, signal)
 }

@@ -2,12 +2,12 @@ import { Presence, Toast } from '../../components/Motion.tsx'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Ban, Info, Megaphone, Plus, Search, Send, ShieldCheck, Trash2 } from 'lucide-react'
-import { addBan, fetchBans, fetchChatArchives, fetchServerInfo, removeBan, sendMessage } from '../../lib/api.ts'
+import { Ban, History as HistoryIcon, Info, Megaphone, MessageSquare, Plus, Search, Send, ShieldCheck, Trash2 } from 'lucide-react'
+import { addBan, fetchBans, fetchChatArchives, fetchServerInfo, removeBan, searchChats, sendMessage } from '../../lib/api.ts'
 import { errorMessage } from '../../localization/i18n.ts'
 import { Modal } from '../connections/ConnectionUI.tsx'
 import ReportsPanel from '../reports/ReportsPanel.tsx'
-import type { BanRequest, Connection, Game, Player } from '../../types/types.ts'
+import type { BanRequest, ChatMessage, ChatSearchFilters, Connection, Game, Player } from '../../types/types.ts'
 import ChatPanel from '../chat/ChatPanel.tsx'
 import './management.css'
 
@@ -100,14 +100,54 @@ export function MessageComposer({ connection, code }: { connection: Connection; 
 }
 
 export function MessagesPanel({ connection, games }: { connection: Connection; games: Game[] }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [code, setCode] = useState('')
+  const [view, setView] = useState<'send' | 'search'>('send')
+  const [filters, setFilters] = useState<ChatSearchFilters>({ q: '', player: '', code: '', from: '', to: '' })
+  const [applied, setApplied] = useState<ChatSearchFilters | null>(null)
+  const [offset, setOffset] = useState(0)
+  const [selectedMessage, setSelectedMessage] = useState<ChatMessage | null>(null)
   const archives = useQuery({ queryKey: ['chat-archives', connection], queryFn: ({ signal }) => fetchChatArchives(connection, signal), refetchInterval: 5000, retry: false })
   const codes = [...new Set([...games.map(game => game.code), ...(archives.data ?? []).map(archive => archive.code), ...(code ? [code] : [])])].sort()
+  const search = useQuery({ queryKey: ['chat-search', connection, applied, offset], queryFn: ({ signal }) => searchChats(connection, applied!, offset, signal), enabled: applied !== null, retry: false })
+  function submitSearch(event: React.FormEvent) {
+    event.preventDefault()
+    setOffset(0)
+    setSelectedMessage(null)
+    setApplied({ ...filters })
+  }
   return <section className="dashboard-panel messages-panel"><div className="dashboard-panel-head"><h2><Megaphone size={18} />{t('navMessages')}</h2></div><div className="management-body">
-    <label className="message-destination">{t('messageDestination')}<select value={code} onChange={event => setCode(event.target.value)}><option value="">{t('allRooms')}</option>{codes.map(room => { const game = games.find(game => game.code === room); return <option key={room} value={room}>{room} · {game ? game.hostName ?? t('unknown') : t('roomOffline')}</option> })}</select></label>
+    <div className="message-tabs" role="tablist" aria-label={t('navMessages')}>
+      <button type="button" role="tab" aria-selected={view === 'send'} className={view === 'send' ? 'active' : ''} onClick={() => { setView('send'); setSelectedMessage(null) }}><Send size={14} />{t('messageSendTab')}</button>
+      <button type="button" role="tab" aria-selected={view === 'search'} className={view === 'search' ? 'active' : ''} onClick={() => { setView('search'); setSelectedMessage(null) }}><Search size={14} />{t('chatSearchTab')}</button>
+    </div>
     {archives.isError && <p className="setup-error" role="alert">{errorMessage(archives.error)}</p>}
-    {code ? <ChatPanel key={code} connection={connection} code={code} game={games.find(game => game.code === code)} /> : <MessageComposer connection={connection} />}
+    {view === 'send' ? <>
+      <label className="message-destination">{t('messageDestination')}<select value={code} onChange={event => setCode(event.target.value)}><option value="">{t('allRooms')}</option>{codes.map(room => { const game = games.find(game => game.code === room); return <option key={room} value={room}>{room} · {game ? game.hostName ?? t('unknown') : t('roomOffline')}</option> })}</select></label>
+      {code ? <ChatPanel key={code} connection={connection} code={code} game={games.find(game => game.code === code)} /> : <MessageComposer connection={connection} />}
+    </> : selectedMessage ? <div className="chat-search-context">
+      <button type="button" className="secondary-btn chat-search-back" onClick={() => setSelectedMessage(null)}><HistoryIcon size={14} />{t('chatSearchBack')}</button>
+      <ChatPanel key={`${selectedMessage.code}-${selectedMessage.id}`} connection={connection} code={selectedMessage.code} game={games.find(game => game.code === selectedMessage.code)} initialDate={selectedMessage.timestamp.slice(0, 10)} initialMessageId={selectedMessage.id} />
+    </div> : <>
+      <form className="chat-search-form" onSubmit={submitSearch}>
+        <label>{t('chatSearchText')}<input value={filters.q} maxLength={200} onChange={event => setFilters({ ...filters, q: event.target.value })} /></label>
+        <label>{t('chatSearchPlayer')}<input value={filters.player} maxLength={100} onChange={event => setFilters({ ...filters, player: event.target.value })} /></label>
+        <label>{t('chatSearchRoom')}<select value={filters.code} onChange={event => setFilters({ ...filters, code: event.target.value })}><option value="">{t('allRooms')}</option>{codes.map(room => <option key={room} value={room}>{room}</option>)}</select></label>
+        <label>{t('chatSearchFrom')}<input type="datetime-local" value={filters.from} onChange={event => setFilters({ ...filters, from: event.target.value })} /></label>
+        <label>{t('chatSearchTo')}<input type="datetime-local" value={filters.to} onChange={event => setFilters({ ...filters, to: event.target.value })} /></label>
+        <button className="primary-btn" disabled={search.isFetching}><Search size={14} />{t(search.isFetching ? 'chatSearching' : 'chatSearchButton')}</button>
+      </form>
+      {search.isError && <p className="setup-error" role="alert">{errorMessage(search.error)}</p>}
+      {search.data && <>
+        <p className="chat-search-count">{t('chatSearchCount', { count: search.data.total })}</p>
+        {search.data.messages.length ? <div className="chat-search-results">{search.data.messages.map(entry => <button type="button" className="chat-search-result" key={`${entry.code}-${entry.id}`} onClick={() => setSelectedMessage(entry)}>
+          <span className="chat-search-result-head"><b>{entry.senderName || t('unknown')}</b><span>{entry.code}</span><time dateTime={entry.timestamp}>{new Date(entry.timestamp).toLocaleString(i18n.resolvedLanguage)}</time></span>
+          {entry.audience !== 'room' && <small>{t(entry.audience === 'host' ? 'chatToHost' : 'chatPrivate')} · {entry.recipientName || `#${entry.recipientClientId ?? '?'}`}</small>}
+          <span className="chat-search-result-message">{entry.message}</span>
+        </button>)}</div> : <div className="chat-empty"><MessageSquare size={24} />{t('chatSearchEmpty')}</div>}
+        <div className="chat-search-pagination"><button type="button" className="secondary-btn" disabled={offset === 0 || search.isFetching} onClick={() => setOffset(Math.max(0, offset - 50))}>{t('chatSearchPrevious')}</button><span>{offset + 1}–{Math.min(offset + search.data.messages.length, search.data.total)} / {search.data.total}</span><button type="button" className="secondary-btn" disabled={offset + 50 >= search.data.total || search.isFetching} onClick={() => setOffset(offset + 50)}>{t('chatSearchNext')}</button></div>
+      </>}
+    </>}
   </div></section>
 }
 

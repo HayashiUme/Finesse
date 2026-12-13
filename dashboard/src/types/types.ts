@@ -79,3 +79,5 @@ export type ChatMessage = {
 }
 export type ChatHistory = { code: string; date: string; dates: string[]; messages: ChatMessage[]; hasMore: boolean }
 export type ChatArchive = { code: string; dates: string[] }
+export type ChatSearchResult = { messages: ChatMessage[]; total: number; offset: number; limit: number }
+export type ChatSearchFilters = { q: string; player: string; code: string; from: string; to: string }

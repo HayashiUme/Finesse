@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
@@ -282,6 +283,12 @@ public sealed class FinesseHttpService : BackgroundService
         {
             await WriteJsonAsync(context.Response, _snapshots.GetSnapshot().Games);
         }
+        else if (request.HttpMethod == "GET" && path == "/api/v1/chat-search")
+        {
+            var offset = int.TryParse(request.QueryString["offset"], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedOffset) ? parsedOffset : 0;
+            var limit = int.TryParse(request.QueryString["limit"], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedLimit) ? parsedLimit : 50;
+            await WriteJsonAsync(context.Response, await _chats.SearchAsync(request.QueryString["q"], request.QueryString["player"], request.QueryString["code"], request.QueryString["from"], request.QueryString["to"], offset, limit, cancellationToken));
+        }
         else if (request.HttpMethod == "GET" && path == "/api/v1/chats")
         {
             await WriteJsonAsync(context.Response, await _chats.GetArchivesAsync(cancellationToken));
@@ -289,7 +296,7 @@ public sealed class FinesseHttpService : BackgroundService
         else if (request.HttpMethod == "GET" && path.StartsWith("/api/v1/games/", StringComparison.Ordinal) && path.EndsWith("/chat", StringComparison.Ordinal))
         {
             var chatCode = path["/api/v1/games/".Length..^"/chat".Length];
-            await WriteJsonAsync(context.Response, await _chats.GetHistoryAsync(chatCode, request.QueryString["date"], request.QueryString["before"], cancellationToken));
+            await WriteJsonAsync(context.Response, await _chats.GetHistoryAsync(chatCode, request.QueryString["date"], request.QueryString["before"], request.QueryString["around"], cancellationToken));
         }
         else if (request.HttpMethod == "GET" && path == "/api/v1/players")
         {

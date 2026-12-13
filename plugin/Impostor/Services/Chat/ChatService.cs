@@ -17,6 +17,7 @@ public sealed record ChatMessageDto(string Id, DateTimeOffset Timestamp, string 
     int? RecipientClientId, string? RecipientName);
 public sealed record ChatHistoryDto(string Code, string Date, string[] Dates, ChatMessageDto[] Messages, bool HasMore);
 public sealed record ChatArchiveDto(string Code, string[] Dates);
+public sealed record ChatSearchResultDto(ChatMessageDto[] Messages, int Total, int Offset, int Limit);
 
 /// <summary>Event callbacks only enqueue immutable data; a single worker owns all JSON writes.</summary>
 public sealed class ChatService : BackgroundService, IEventListener
@@ -101,20 +102,88 @@ public sealed class ChatService : BackgroundService, IEventListener
         finally { _files.Release(); }
     }
 
-    public async Task<ChatHistoryDto> GetHistoryAsync(string code, string? date, string? before, CancellationToken token)
+    public async Task<ChatSearchResultDto> SearchAsync(string? query, string? player, string? code, string? from, string? to, int offset, int limit, CancellationToken token)
+    {
+        query = query?.Trim(); player = player?.Trim();
+        if (query?.Length > 200 || player?.Length > 100) throw new ManagementException(400, "chatSearchInvalid");
+        if (code is not null) code = NormalizeCode(code);
+        var fromTime = ParseSearchTime(from, "from");
+        var toTime = ParseSearchTime(to, "to");
+        if (fromTime is not null && toTime is not null && fromTime > toTime) throw new ManagementException(400, "chatSearchInvalid");
+        if (offset < 0 || offset > 1_000_000 || limit is < 1 or > 100) throw new ManagementException(400, "chatSearchInvalid");
+
+        await _files.WaitAsync(token);
+        try
+        {
+            if (!Directory.Exists(_root)) return new([], 0, offset, limit);
+            var matches = new List<ChatMessageDto>();
+            foreach (var dayPath in Directory.EnumerateDirectories(_root))
+            {
+                var day = Path.GetFileName(dayPath);
+                if (!DateOnly.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) continue;
+                foreach (var roomPath in Directory.EnumerateDirectories(dayPath))
+                {
+                    var room = Path.GetFileName(roomPath);
+                    if (!Regex.IsMatch(room, "\\A[A-Z]{4,6}\\z", RegexOptions.CultureInvariant) || (code is not null && room != code)) continue;
+                    var path = Path.Combine(roomPath, "history.json");
+                    if (!File.Exists(path)) continue;
+                    List<ChatMessageDto> entries;
+                    try { entries = await ReadAsync(path, token); }
+                    catch (Exception ex) when (ex is JsonException or InvalidDataException)
+                    {
+                        _logger.LogWarning(ex, "Skipping invalid Finesse chat archive {Path} during search.", path);
+                        continue;
+                    }
+                    foreach (var entry in entries)
+                    {
+                        if (fromTime is not null && entry.Timestamp < fromTime || toTime is not null && entry.Timestamp > toTime) continue;
+                        if (!string.IsNullOrEmpty(query) && !entry.Message.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!string.IsNullOrEmpty(player) && !entry.SenderName.Contains(player, StringComparison.OrdinalIgnoreCase) && !(entry.RecipientName?.Contains(player, StringComparison.OrdinalIgnoreCase) ?? false) && !(entry.SenderClientId?.ToString(CultureInfo.InvariantCulture).Contains(player, StringComparison.OrdinalIgnoreCase) ?? false) && !(entry.RecipientClientId?.ToString(CultureInfo.InvariantCulture).Contains(player, StringComparison.OrdinalIgnoreCase) ?? false)) continue;
+                        matches.Add(entry);
+                    }
+                }
+            }
+            var total = matches.Count;
+            var page = matches.OrderByDescending(entry => entry.Timestamp).ThenByDescending(entry => entry.Id, StringComparer.Ordinal).Skip(offset).Take(limit).ToArray();
+            return new(page, total, offset, limit);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw Unavailable(ex); }
+        finally { _files.Release(); }
+    }
+
+    private static DateTimeOffset? ParseSearchTime(string? value, string field)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (value.Length > 40 || !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+            throw new ManagementException(400, "chatSearchInvalid");
+        return parsed.ToUniversalTime();
+    }
+
+    public async Task<ChatHistoryDto> GetHistoryAsync(string code, string? date, string? before, string? around, CancellationToken token)
     {
         code = NormalizeCode(code);
         if (date != null) date = NormalizeDate(date);
-        if (before != null && !Guid.TryParseExact(before, "N", out _)) throw new ManagementException(400, "chatCursorInvalid");
+        if (before != null && !Guid.TryParseExact(before, "N", out _) || around != null && !Guid.TryParseExact(around, "N", out _) || (before is not null && around is not null)) throw new ManagementException(400, "chatCursorInvalid");
         await _files.WaitAsync(token);
         try
         {
             var dates = DatesFor(code);
             date ??= dates.FirstOrDefault() ?? DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var all = await ReadAsync(HistoryPath(code, date), token);
-            var end = before is null ? all.Count : all.FindIndex(message => message.Id == before);
-            if (end < 0) throw new ManagementException(400, "chatCursorInvalid");
-            var start = Math.Max(0, end - 200);
+            int start, end;
+            if (around is not null)
+            {
+                var center = all.FindIndex(message => message.Id == around);
+                if (center < 0) throw new ManagementException(404, "chatMessageNotFound");
+                start = Math.Max(0, center - 100);
+                end = Math.Min(all.Count, start + 200);
+            }
+            else
+            {
+                end = before is null ? all.Count : all.FindIndex(message => message.Id == before);
+                if (end < 0) throw new ManagementException(400, "chatCursorInvalid");
+                start = Math.Max(0, end - 200);
+            }
             return new(code, date, dates, all.Skip(start).Take(end - start).ToArray(), start > 0);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { throw Unavailable(ex); }
