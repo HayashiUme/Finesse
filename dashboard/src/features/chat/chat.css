@@ -47,5 +47,19 @@
 .chat-search-result-message { color: var(--text-secondary); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
 .chat-search-pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; color: var(--muted); font-size: 11px; }
 .chat-search-pagination .secondary-btn,.chat-search-back { min-height: 32px; padding: 0 10px; font-size: 11px; }
-.chat-search-context { display: grid; justify-items: start; gap: 12px; }
+.chat-search-context { display: grid; justify-items: stretch; gap: 12px; width: 100%; min-width: 0; }
+.chat-search-context > .room-chat { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(260px,.85fr); align-items: start; gap: 12px 22px; width: 100%; min-width: 0; }
+.chat-search-context > .room-chat > .chat-toolbar,.chat-search-context > .room-chat > .setup-error { grid-column: 1 / -1; }
+.chat-search-context > .room-chat > .chat-history { grid-column: 1; grid-row: 2; height: clamp(340px,55vh,620px); }
+.chat-search-context > .room-chat > .chat-composer { grid-column: 2; grid-row: 2; align-self: start; padding: 8px 0 8px 20px; border-left: 1px solid var(--line-soft); }
+.chat-search-context > .room-chat > .chat-composer label { margin: 4px 0 10px; }
+.chat-search-context > .room-chat > .chat-composer .chat-recipient { display: grid; gap: 8px; }
+.chat-search-context > .room-chat > .chat-composer .chat-draft textarea { min-height: 150px; }
 @media(max-width:600px) { .chat-search-form { grid-template-columns: minmax(0,1fr); } .chat-search-form button { justify-self: stretch; justify-content: center; } .chat-search-result-head time { width: 100%; margin-left: 0; } }
+@media(max-width:760px) {
+  .chat-search-context > .room-chat { grid-template-columns: minmax(0,1fr); }
+  .chat-search-context > .room-chat > .chat-history,.chat-search-context > .room-chat > .chat-composer { grid-column: 1; grid-row: auto; }
+  .chat-search-context > .room-chat > .chat-history { height: clamp(260px,45vh,460px); }
+  .chat-search-context > .room-chat > .chat-composer { padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--line-soft); }
+  .chat-search-context > .room-chat > .chat-composer .chat-draft textarea { min-height: 90px; }
+}
