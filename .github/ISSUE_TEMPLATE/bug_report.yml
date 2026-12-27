@@ -1,0 +1,106 @@
+name: Bug report
+description: Report something that is broken in Finesse.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Fill in as much as you can so it can be reproduced quickly.
+        Do not paste passwords, API keys, tokens, private IPs or full config files — redact secrets first.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Dashboard (web UI)
+        - Plugin — Impostor (Finesse.Plugin)
+        - Plugin — Empostor (Finesse.Empostor.Plugin)
+        - Both plugins
+        - Docker image / deployment
+        - Documentation
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Finesse version
+      description: The value in `VERSION`, the nightly build tag, or the Docker image tag.
+      placeholder: "0.4.0 / 0.4.0-dev.20261212.123 / latest"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How is Finesse deployed?
+      options:
+        - Docker Compose — prebuilt image
+        - Docker Compose — local build (compose.build.yaml)
+        - From source (dotnet + npm)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Server (Impostor or Empostor version), OS, and — for dashboard issues — browser and version.
+      placeholder: |
+        Impostor 1.10.x on Ubuntu 24.04
+        Chrome 131, Windows 11
+        Dashboard language: zh-CN
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior. Screenshots or recordings are welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps. If it is not reliably reproducible, say so and describe how often it happens.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant server logs or browser console output. Redact secrets, tokens and personal data.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this has not been reported yet.
+          required: true
+        - label: I am running the latest release or nightly build.
+          required: true
+        - label: I removed secrets, tokens and personal data from logs and screenshots.
+          required: true

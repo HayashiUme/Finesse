@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation (English)
+    url: https://finesse.docs.hayashiume.top/
+    about: Startup guide, static hosting, server plugin and configuration docs.
+  - name: 文档（简体中文）
+    url: https://finesse.docs.hayashiume.top/zh-CN/
+    about: 启动指南、静态托管、服务端插件与配置说明。
+  - name: QQ group
+    url: https://qm.qq.com/q/GeX3Q0Ft0k
+    about: Ask usage questions and discuss Finesse with other users.
