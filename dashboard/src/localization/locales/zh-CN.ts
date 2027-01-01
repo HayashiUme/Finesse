@@ -542,6 +542,23 @@ const zhCN: Record<keyof typeof en, string> = {
   noPlayerHistory: '暂无玩家历史记录',
   noPlayerActivity: '暂无玩家活动记录',
 
+  playerProfile: "玩家档案",
+  playerProfileBasic: "基本资料",
+  playerProfileTimeline: "活动时间线",
+  playerProfileChats: "聊天记录",
+  playerProfileManagement: "管理记录",
+  playerProfileNames: "曾用名称",
+  playerProfileAddresses: "历史 IP",
+  playerProfileRooms: "到过的房间",
+  playerProfileNoHistory: "暂无历史记录",
+  playerProfileNoManagement: "暂无关联的管理记录",
+  playerProfileViewContext: "查看上下文",
+  playerProfileChatContext: "查看房间 {{room}} 的聊天上下文",
+  playerProfileMissing: "该玩家暂时还没有存档，请在下次连接信息更新后重试。",
+  playerProfileLoading: "正在加载玩家档案…",
+  playerProfileSearch: "搜索",
+  playerProfileAdministrator: "操作管理员",
+  playerProfileReason: "原因",
 }
 
 export default zhCN

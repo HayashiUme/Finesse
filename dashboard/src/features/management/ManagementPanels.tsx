@@ -10,6 +10,7 @@ import ReportsPanel from '../reports/ReportsPanel.tsx'
 import type { BanRequest, ChatMessage, ChatSearchFilters, Connection, Game, HistoricalPlayer, Player } from '../../types/types.ts'
 import ChatPanel from '../chat/ChatPanel.tsx'
 import './management.css'
+import PlayerProfile from '../players/PlayerProfile.tsx'
 
 export function BanEditor({ connection, initial, onSaved }: { connection: Connection; initial?: Pick<BanRequest, 'kind' | 'value'>; onSaved: () => void }) {
   const { t } = useTranslation()
@@ -167,17 +168,10 @@ export function PlayerDetails({ player, connection, history }: {
   connection: Connection
   history?: HistoricalPlayer
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [ban, setBan] = useState(false)
-  const details = [
-    [t('player'), player.name], [t('ipAddress'), player.address],
-    ...(player.friendCode?.trim() ? [[t('friendCode'), player.friendCode]] : []),
-    [t('clientVersion'), player.version], [t('clientPlatform'), player.platform], [t('clientLanguage'), player.language],
-    ...(history ? [
-      [t('playerFirstSeen'), new Date(history.firstSeenAt).toLocaleString(i18n.resolvedLanguage)],
-      [t('playerLastConnected'), new Date(history.lastConnectedAt).toLocaleString(i18n.resolvedLanguage)],
-      [t('playerConnections'), new Intl.NumberFormat(i18n.resolvedLanguage).format(history.connections)],
-    ] : []),
-  ]
-  return <><dl className="system-grid player-details">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || t('unknown')}</dd></div>)}</dl><p className="modal-copy">{t('friendCodeNote')}</p>{(player.address || player.friendCode) && <button className="danger-btn" onClick={() => setBan(!ban)}><Ban size={14} />{t('addServerBan')}</button>}{ban && <BanEditor connection={connection} initial={{ kind: player.address ? 'ip' : 'friendCode', value: player.address ?? player.friendCode ?? '' }} onSaved={() => setBan(false)} />}</>
+  return <PlayerProfile player={player} connection={connection} history={history}>
+    {(player.address || player.friendCode) && <button className="danger-btn" onClick={() => setBan(!ban)}><Ban size={14} />{t('addServerBan')}</button>}
+    {ban && <BanEditor connection={connection} initial={{ kind: player.address ? 'ip' : 'friendCode', value: player.address ?? player.friendCode ?? '' }} onSaved={() => setBan(false)} />}
+  </PlayerProfile>
 }

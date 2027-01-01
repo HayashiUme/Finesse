@@ -539,6 +539,23 @@ const en = {
   serverOperationsTab: "Server operations",
   noPlayerHistory: "No player history yet",
   noPlayerActivity: "No player activity recorded yet",
+  playerProfile: "Player profile",
+  playerProfileBasic: "Profile",
+  playerProfileTimeline: "Timeline",
+  playerProfileChats: "Chat history",
+  playerProfileManagement: "Management",
+  playerProfileNames: "Previous names",
+  playerProfileAddresses: "Known IP addresses",
+  playerProfileRooms: "Visited rooms",
+  playerProfileNoHistory: "No history recorded",
+  playerProfileNoManagement: "No management actions linked to this player",
+  playerProfileViewContext: "View conversation",
+  playerProfileChatContext: "View conversation in room {{room}}",
+  playerProfileMissing: "No archive exists for this player yet. Try again after the next connection update.",
+  playerProfileLoading: "Loading player profile…",
+  playerProfileSearch: "Search",
+  playerProfileAdministrator: "Administrator",
+  playerProfileReason: "Reason",
 } as const
 
 export default en

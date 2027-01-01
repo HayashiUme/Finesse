@@ -37,7 +37,7 @@ export type ProcessMetrics = {
 }
 export type PlayerReport = {
   time: string; gameCode: string; reporterName: string; reporterFriendCode?: string | null
-  reportedName?: string | null; reportedFriendCode?: string | null; reason: string; outcome: string
+  reportedName?: string | null; reportedFriendCode?: string | null; reason: string; outcome: string; reporterAddress?: string | null; reportedAddress?: string | null
 }
 export type ReportFeed = { available: boolean; persistenceAvailable: boolean; reports: PlayerReport[] }
 
@@ -50,8 +50,9 @@ export type ServerRegistry = { version: 1; servers: SavedServer[]; activeServerI
 export type WorkspaceView = 'dashboard' | 'players' | 'games' | 'moderation' | 'messages' | 'plugins' | 'audit' | 'interface' | 'extensions'
 export type AppView = WorkspaceView | 'settings' | 'servers' | 'login' | 'account'
 
-export type AuditEntry = { timestamp: string; action: string; target: string; success: boolean; detail: string; location?: string | null }
-export type HistoricalPlayer = { identity: string; name: string; friendCode?: string | null; address?: string | null; version?: string | null; platform?: string | null; language?: string | null; firstSeenAt: string; lastConnectedAt: string; connections: number; addresses?: string[]; names?: string[] }
+export type AuditEntry = { timestamp: string; action: string; target: string; success: boolean; detail: string; reason?: string | null; administrator?: string | null; location?: string | null; players?: { name?: string | null; friendCode?: string | null; address?: string | null }[] | null }
+export type HistoricalPlayer = { identity: string; name: string; friendCode?: string | null; address?: string | null; version?: string | null; platform?: string | null; language?: string | null; firstSeenAt: string; lastConnectedAt: string; connections: number; addresses?: string[]; names?: string[]; rooms?: string[] }
+export type PlayerProfile = { player: HistoricalPlayer; management: AuditEntry[]; reports: PlayerReport[] }
 export type PlayerActivity = { timestamp: string; eventType: string; clientId: number; name: string; friendCode?: string | null; address?: string | null; version?: string | null; platform?: string | null; language?: string | null; gameCode?: string | null; connectionId: string; identity: string }
 export type PlayerActivityPage = { entries: PlayerActivity[]; total: number; offset: number; limit: number }
 export type PlayerActivityFilters = { q: string; from: string; to: string; identity?: string }
@@ -85,4 +86,4 @@ export type ChatMessage = {
 export type ChatHistory = { code: string; date: string; dates: string[]; messages: ChatMessage[]; hasMore: boolean }
 export type ChatArchive = { code: string; dates: string[] }
 export type ChatSearchResult = { messages: ChatMessage[]; total: number; offset: number; limit: number }
-export type ChatSearchFilters = { q: string; player: string; code: string; from: string; to: string }
+export type ChatSearchFilters = { q: string; player: string; code: string; from: string; to: string; identity?: string }

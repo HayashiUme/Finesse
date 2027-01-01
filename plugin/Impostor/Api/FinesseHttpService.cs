@@ -290,7 +290,7 @@ public sealed class FinesseHttpService : BackgroundService
         {
             var offset = int.TryParse(request.QueryString["offset"], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedOffset) ? parsedOffset : 0;
             var limit = int.TryParse(request.QueryString["limit"], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedLimit) ? parsedLimit : 50;
-            await WriteJsonAsync(context.Response, await _chats.SearchAsync(request.QueryString["q"], request.QueryString["player"], request.QueryString["code"], request.QueryString["from"], request.QueryString["to"], offset, limit, cancellationToken));
+            await WriteJsonAsync(context.Response, await _chats.SearchAsync(request.QueryString["q"], request.QueryString["player"], request.QueryString["code"], request.QueryString["from"], request.QueryString["to"], offset, limit, cancellationToken, request.QueryString["identity"]));
         }
         else if (request.HttpMethod == "GET" && path == "/api/v1/chats")
         {
@@ -415,7 +415,7 @@ public sealed class FinesseHttpService : BackgroundService
             var body = await ReadJsonAsync<BanRequest>(request, 4096, cancellationToken);
             // Normalize before queueing so malformed targets never reach the audit log.
             var target = BanService.Normalize(body.Kind, body.Value);
-            await WriteJsonAsync(context.Response, await _management.ExecuteAsync("serverBan", body.Kind + ":" + target, null, null, body, cancellationToken));
+            await WriteJsonAsync(context.Response, await _management.ExecuteAsync("serverBan", body.Kind + ":" + target, null, null, body, cancellationToken, senderName: user!.Username));
         }
         else if (request.HttpMethod == "GET" && path == "/api/v1/audit")
         {
@@ -424,6 +424,13 @@ public sealed class FinesseHttpService : BackgroundService
         else if (request.HttpMethod == "GET" && path == "/api/v1/player-history")
         {
             await WriteJsonAsync(context.Response, _playerHistory.GetPlayers());
+        }
+        else if (request.HttpMethod == "GET" && path == "/api/v1/player-profile")
+        {
+            var identity = request.QueryString["identity"] ?? "";
+            var player = _playerHistory.GetPlayers().FirstOrDefault(p => p.Identity.Equals(identity, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ManagementException(404, "playerProfileMissing");
+            await WriteJsonAsync(context.Response, new PlayerProfileDto(player, _management.GetPlayerAudit(player), _reports.GetForPlayer(player.Identity)));
         }
         else if (request.HttpMethod == "GET" && path == "/api/v1/player-activities")
         {
@@ -438,7 +445,7 @@ public sealed class FinesseHttpService : BackgroundService
         {
             var id = path["/api/v1/bans/".Length..];
             if (!Guid.TryParseExact(id, "N", out _)) throw new ManagementException(400, "banInvalid");
-            await WriteJsonAsync(context.Response, await _management.ExecuteAsync("unban", id, null, null, null, cancellationToken));
+            await WriteJsonAsync(context.Response, await _management.ExecuteAsync("unban", id, null, null, null, cancellationToken, senderName: user!.Username));
         }
         else if (request.HttpMethod == "POST" && path == "/api/v1/broadcast")
         {
@@ -450,7 +457,7 @@ public sealed class FinesseHttpService : BackgroundService
             string? reason = null;
             if (action == "kick" && request.HasEntityBody)
                 reason = (await ReadJsonAsync<KickRequest>(request, 4096, cancellationToken)).Reason;
-            await _management.ExecuteCommandAsync(action, clientId.ToString(), null, cancellationToken, reason);
+            await _management.ExecuteCommandAsync(action, clientId.ToString(), null, cancellationToken, reason, senderName: user!.Username);
             context.Response.StatusCode = (int)HttpStatusCode.NoContent;
             context.Response.Close();
         }

@@ -16,7 +16,7 @@ public sealed record PlayerActivityDto(DateTimeOffset Timestamp, string EventTyp
     string? FriendCode, string? Address, string? Version, string? Platform, string? Language, string? GameCode,
     string ConnectionId = "", string Identity = "");
 public sealed record HistoricalPlayerDto(string Identity, string Name, string? FriendCode, string? Address,
-    string? Version, string? Platform, string? Language, DateTimeOffset FirstSeenAt, DateTimeOffset LastConnectedAt, int Connections, string[] Addresses, string[] Names);
+    string? Version, string? Platform, string? Language, DateTimeOffset FirstSeenAt, DateTimeOffset LastConnectedAt, int Connections, string[] Addresses, string[] Names, string[]? Rooms = null);
 public sealed record PlayerActivityPageDto(PlayerActivityDto[] Entries, int Total, int Offset, int Limit);
 
 /// <summary>Copies event data into a queue. The worker owns all archive updates and file writes.</summary>
@@ -28,7 +28,7 @@ public sealed class PlayerHistoryService : BackgroundService, IEventListener
         public DateTimeOffset ConnectedAt { get; } = DateTimeOffset.UtcNow;
     }
 
-    public sealed record ConnectionRecord(string Id, DateTimeOffset ConnectedAt, PlayerActivityDto Player);
+    public sealed record ConnectionRecord(string Id, DateTimeOffset ConnectedAt, PlayerActivityDto Player, string[]? Rooms = null);
     public sealed record HistoryState(ConnectionRecord[] Connections, PlayerActivityDto[] Activities);
     private sealed record CapturedActivity(ConnectionSession Session, PlayerActivityDto Activity);
     private const int MaxActivities = 100_000;
@@ -73,7 +73,10 @@ public sealed class PlayerHistoryService : BackgroundService, IEventListener
                 else
                 {
                     var state = _store.Load(new HistoryState([], []));
-                    foreach (var connection in state.Connections) _connections[connection.Id] = connection;
+                    var roomsByConnection = state.Activities.Where(e => !string.IsNullOrWhiteSpace(e.GameCode))
+                        .GroupBy(e => e.ConnectionId).ToDictionary(g => g.Key, g => g.Select(e => e.GameCode!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+                    foreach (var connection in state.Connections)
+                        _connections[connection.Id] = connection with { Rooms = connection.Rooms ?? roomsByConnection.GetValueOrDefault(connection.Id) ?? [] };
                     _activities.AddRange(state.Activities.TakeLast(MaxActivities));
                 }
             }
@@ -141,7 +144,8 @@ public sealed class PlayerHistoryService : BackgroundService, IEventListener
                         latest.Version, latest.Platform, latest.Language, group.Min(c => c.ConnectedAt),
                         group.Max(c => c.ConnectedAt), group.Count(),
                         group.Select(c => c.Player.Address).OfType<string>().Where(address => !string.IsNullOrWhiteSpace(address)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-                        group.Select(c => c.Player.Name).Distinct(StringComparer.Ordinal).ToArray());
+                        group.Select(c => c.Player.Name).Distinct(StringComparer.Ordinal).ToArray(),
+                        group.SelectMany(c => c.Rooms ?? (string.IsNullOrWhiteSpace(c.Player.GameCode) ? [] : new[] { c.Player.GameCode })).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray());
                 })
                 .OrderByDescending(p => p.LastConnectedAt).ToArray();
         }
@@ -188,8 +192,9 @@ public sealed class PlayerHistoryService : BackgroundService, IEventListener
     {
         var entry = captured.Activity;
         var previous = _connections.GetValueOrDefault(captured.Session.Id);
+        var rooms = (previous?.Rooms ?? []).Concat(string.IsNullOrWhiteSpace(entry.GameCode) ? [] : new[] { entry.GameCode }).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var profile = entry with { FriendCode = string.IsNullOrWhiteSpace(entry.FriendCode) ? previous?.Player.FriendCode : entry.FriendCode.Trim() };
-        _connections[captured.Session.Id] = new ConnectionRecord(captured.Session.Id, previous?.ConnectedAt ?? connectedAt ?? captured.Session.ConnectedAt, profile);
+        _connections[captured.Session.Id] = new ConnectionRecord(captured.Session.Id, previous?.ConnectedAt ?? connectedAt ?? captured.Session.ConnectedAt, profile, rooms);
         _activities.Add(entry);
         _dirty = true;
     }
@@ -239,7 +244,5 @@ public sealed class PlayerHistoryService : BackgroundService, IEventListener
         }
     }
 
-    private static string IdentityKey(PlayerActivityDto player) => !string.IsNullOrWhiteSpace(player.FriendCode)
-        ? "friend:" + player.FriendCode.Trim().ToLowerInvariant()
-        : string.IsNullOrWhiteSpace(player.Address) ? "" : "ip:" + player.Address;
+    private static string IdentityKey(PlayerActivityDto player) => PlayerIdentity.Key(player.FriendCode, player.Address);
 }

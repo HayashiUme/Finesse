@@ -42,8 +42,10 @@ public sealed record ProcessMetricsDto(int ProcessId, double? CpuPercent, long W
     long? PhysicalMemoryBytes, double? MemoryPercent, int ProcessorCount, DateTimeOffset SampledAt);
 
 public sealed record ReportDto(DateTimeOffset Time, string GameCode, string ReporterName, string? ReporterFriendCode,
-    string? ReportedName, string? ReportedFriendCode, string Reason, string Outcome);
+    string? ReportedName, string? ReportedFriendCode, string Reason, string Outcome, string? ReporterAddress = null, string? ReportedAddress = null);
 
 public sealed record ReportFeedDto(bool Available, bool PersistenceAvailable, IReadOnlyList<ReportDto> Reports);
 
 public sealed record PanelLoginDto(string Ip, string? Location, DateTimeOffset Timestamp);
+
+public sealed record PlayerProfileDto(HistoricalPlayerDto Player, AuditEntry[] Management, ReportDto[] Reports);

@@ -75,6 +75,13 @@ public sealed class ReportService : BackgroundService, ICustomRootMessage
         lock (_gate) return new(_registration != null, _persistenceAvailable, _reports.Take(200).ToArray());
     }
 
+    public ReportDto[] GetForPlayer(string identity)
+    {
+        lock (_gate) return _reports.Where(report =>
+            PlayerIdentity.Matches(identity, report.ReporterFriendCode, report.ReporterAddress) ||
+            PlayerIdentity.Matches(identity, report.ReportedFriendCode, report.ReportedAddress)).ToArray();
+    }
+
     public async ValueTask HandleMessageAsync(IClient client, IMessageReader reader, MessageType messageType)
     {
         if (reader.Length - reader.Position < 6) return;
@@ -108,7 +115,9 @@ public sealed class ReportService : BackgroundService, ICustomRootMessage
                 {
                     cooldown.LastReport = now;
                     _playerHistory?.RecordReport(client, game.Code.Code);
-                    var entry = new ReportDto(DateTimeOffset.UtcNow, game.Code.Code, client.Name, client.FriendCode, target.Name, target.FriendCode, Reasons[reason], "Reported");
+                    var entry = new ReportDto(DateTimeOffset.UtcNow, game.Code.Code, client.Name, client.FriendCode, target.Name, target.FriendCode, Reasons[reason], "Reported",
+                        PlayerIdentity.NormalizeAddress(client.Connection?.EndPoint?.Address.ToString()),
+                        PlayerIdentity.NormalizeAddress(target.Connection?.EndPoint?.Address.ToString()));
                     lock (_gate)
                     {
                         _reports.Insert(0, entry);

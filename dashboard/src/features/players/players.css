@@ -1,0 +1,70 @@
+.player-profile-modal-backdrop { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.settings-modal.player-profile-modal { width: min(860px, 100%); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.player-profile { min-width: 0; }
+.player-profile-header { display: flex; align-items: center; gap: 15px; padding: 8px 0 24px; }
+.player-profile-avatar { display: grid; place-items: center; flex: none; width: 58px; height: 58px; border-radius: 19px; background: var(--surface-soft); color: var(--green-text); border: 1px solid var(--line); }
+.player-profile-header>div:nth-child(2) { min-width: 0; }
+.player-profile-header h3 { margin: 0 0 7px; font-size: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+.player-profile-header span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.player-profile-connections { display: grid; gap: 4px; text-align: right; margin-left: auto; flex: none; }
+.player-profile-connections b { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--green-text); }
+.player-profile-tabs { display: flex; width: 100%; margin-bottom: 18px; }
+.player-profile-tabs>button { flex: 1; display: flex; justify-content: center; align-items: center; gap: 7px; white-space: nowrap; min-width: 0; }
+.player-profile .player-details { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.player-profile-history { display: grid; gap: 15px; margin: 18px 0 22px; }
+.player-profile h4 { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); margin: 0 0 10px; }
+.profile-values { display: flex; flex-wrap: wrap; gap: 7px; }
+.profile-values>span { border: 1px solid var(--line); border-radius: 6px; background: var(--surface-soft); color: var(--ink); padding: 6px 10px; font-size: 12px; overflow-wrap: anywhere; max-width: 100%; }
+.profile-values>span.profile-value-empty { color: var(--muted); border: 0; background: none; padding: 0; }
+.profile-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 4px 0 20px; }
+.profile-filters label { display: grid; flex: 1 1 145px; min-width: 0; gap: 7px; color: var(--muted); font-size: 11px; }
+.profile-filters label.profile-filter-search { flex-basis: 200px; }
+.profile-filters input { min-width: 0; width: 100%; min-height: 36px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 7px; color: var(--ink); padding: 8px 10px; font: inherit; }
+.profile-filters input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.profile-filters button { min-height: 36px; }
+.profile-loading,.profile-empty { display: flex; align-items: center; justify-content: center; gap: 9px; color: var(--muted); padding: 30px 10px; font-size: 12px; }
+.profile-empty { flex-direction: column; min-height: 100px; }
+.player-timeline { list-style: none; margin: 0; padding: 0 0 0 9px; }
+.player-timeline>li { position: relative; padding: 0 0 22px 24px; border-left: 1px solid var(--line); }
+.player-timeline>li:last-child { border-color: transparent; }
+.timeline-dot { position: absolute; left: -5px; top: 7px; width: 9px; height: 9px; background: var(--green-text); border-radius: 50%; box-shadow: 0 0 0 4px var(--surface-soft); }
+.timeline-dot.failed { background: var(--warning-text); }
+.player-timeline>li.timeline-new-day { padding-top: 38px; }
+.player-timeline>li.timeline-new-day .timeline-dot { top: 45px; }
+.player-profile .timeline-day { position: absolute; left: 24px; top: 7px; margin: 0; color: var(--green-text); font-size: 11px; }
+.timeline-entry-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
+.timeline-entry-head b { color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
+.timeline-entry-head code { font-size: 11px; color: var(--green-text); background: var(--surface-soft); padding: 3px 7px; border-radius: 5px; }
+.timeline-entry-head time { color: var(--muted); font-size: 10px; margin-left: auto; }
+.timeline-entry p { margin: 7px 0 0; font-size: 12px; line-height: 1.7; color: var(--text-secondary); overflow-wrap: anywhere; white-space: pre-wrap; }
+.timeline-entry .timeline-detail { color: var(--muted); font-size: 11px; }
+.timeline-entry span.timeline-detail { margin-left: 8px; }
+.profile-success { color: var(--green-text); font-size: 11px; }
+.profile-failure { color: var(--warning-text); font-size: 11px; }
+.profile-management>h4:not(:first-child) { margin-top: 22px; }
+.profile-chat-results { display: grid; gap: 10px; }
+.profile-chat-message { display: grid; gap: 11px; width: 100%; text-align: left; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); color: var(--ink); cursor: pointer; }
+.profile-chat-message:hover { border-color: var(--green-text); }
+.profile-chat-message:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.profile-chat-text { font-size: 13px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.profile-chat-context { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; color: var(--muted); font-size: 10px; }
+.profile-chat-context>span:last-child { color: var(--green-text); margin-left: auto; }
+.player-profile .profile-context-heading { margin: 18px 0; }
+@media(max-width:700px) {
+  .player-profile .player-details { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:600px) {
+  .settings-modal.player-profile-modal { padding: 20px 16px; }
+  .player-profile-header { gap: 10px; }
+  .player-profile-header h3 { font-size: 17px; }
+  .player-profile-avatar { width: 44px; height: 44px; border-radius: 14px; }
+  .player-profile-connections b { font-size: 22px; }
+  .player-profile-tabs>button { font-size: 11px; gap: 4px; padding-left: 5px; padding-right: 5px; }
+  .player-profile-tabs>button svg { display: none; }
+  .profile-filters label { flex-basis: calc(50% - 10px); }
+  .profile-filters label.profile-filter-search { flex-basis: 100%; }
+  .profile-filters button { width: 100%; justify-content: center; }
+  .timeline-entry-head time { flex-basis: 100%; margin-left: 0; }
+}
+
+@media(max-width:420px) { .player-profile .player-details { grid-template-columns: minmax(0,1fr); } }

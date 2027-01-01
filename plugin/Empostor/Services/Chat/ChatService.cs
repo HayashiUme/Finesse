@@ -105,7 +105,7 @@ public sealed class ChatService : BackgroundService, IEventListener
         finally { _files.Release(); }
     }
 
-    public async Task<ChatSearchResultDto> SearchAsync(string? query, string? player, string? code, string? from, string? to, int offset, int limit, CancellationToken token)
+    public async Task<ChatSearchResultDto> SearchAsync(string? query, string? player, string? code, string? from, string? to, int offset, int limit, CancellationToken token, string? identity = null)
     {
         query = query?.Trim(); player = player?.Trim();
         if (query?.Length > 200 || player?.Length > 100) throw new ManagementException(400, "chatSearchInvalid");
@@ -139,6 +139,7 @@ public sealed class ChatService : BackgroundService, IEventListener
                     }
                     foreach (var entry in entries)
                     {
+                        if (!string.IsNullOrWhiteSpace(identity) && (entry.Source != "player" || !PlayerIdentity.Matches(identity, entry.SenderFriendCode, entry.SenderAddress))) continue;
                         if (fromTime is not null && entry.Timestamp < fromTime || toTime is not null && entry.Timestamp > toTime) continue;
                         if (!string.IsNullOrEmpty(query) && !entry.Message.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
                         if (!string.IsNullOrEmpty(player) && !entry.SenderName.Contains(player, StringComparison.OrdinalIgnoreCase) && !(entry.RecipientName?.Contains(player, StringComparison.OrdinalIgnoreCase) ?? false) && !(entry.SenderClientId?.ToString(CultureInfo.InvariantCulture).Contains(player, StringComparison.OrdinalIgnoreCase) ?? false) && !(entry.RecipientClientId?.ToString(CultureInfo.InvariantCulture).Contains(player, StringComparison.OrdinalIgnoreCase) ?? false)) continue;

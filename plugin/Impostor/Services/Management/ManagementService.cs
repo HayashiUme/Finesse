@@ -9,7 +9,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Finesse.Plugin;
 
-public sealed record AuditEntry(DateTimeOffset Timestamp, string Action, string Target, bool Success, string Detail, string? Location = null);
+public sealed record AuditPlayer(string? Name, string? FriendCode, string? Address);
+public sealed record AuditEntry(DateTimeOffset Timestamp, string Action, string Target, bool Success, string Detail, string? Location = null, AuditPlayer[]? Players = null, string? Reason = null, string? Administrator = null);
 public sealed class ManagementException(int status, string message) : Exception(message)
 {
     public int Status { get; } = status;
@@ -21,7 +22,7 @@ public sealed record CommandResult(int Delivered, int Skipped, int Failed);
 
 public sealed class ManagementService : BackgroundService
 {
-    private sealed record Command(string Action, string Target, bool? IsPublic, string? Message, BanRequest? Ban, string? Reason, int? RecipientClientId, string? SenderName, TaskCompletionSource<CommandResult> Completion, CancellationToken RequestToken);
+    private sealed record Command(string Action, string Target, bool? IsPublic, string? Message, BanRequest? Ban, string? Reason, int? RecipientClientId, string? SenderName, TaskCompletionSource<CommandResult> Completion, CancellationToken RequestToken, AuditPlayer[]? Players = null);
     private readonly Channel<Command> _commands = Channel.CreateBounded<Command>(new BoundedChannelOptions(64) { SingleReader = true });
     private readonly ConcurrentQueue<AuditEntry> _audit = new();
     private readonly object _auditGate = new();
@@ -55,15 +56,22 @@ public sealed class ManagementService : BackgroundService
 
     public AuditEntry[] GetAudit() => _audit.Reverse().ToArray();
 
+    public AuditEntry[] GetPlayerAudit(HistoricalPlayerDto player) => GetAudit().Where(entry => entry.Players?.Any(subject =>
+        PlayerIdentity.Matches(player.Identity, subject.FriendCode, subject.Address) ||
+        // An IP ban rule also affects known accounts using that address. Ordinary unnamed legacy
+        // client IDs or matching display names are never used to attribute an action.
+        (subject.Name is null && string.IsNullOrWhiteSpace(subject.FriendCode) && subject.Address is not null &&
+            player.Addresses.Contains(subject.Address, StringComparer.OrdinalIgnoreCase))) == true).ToArray();
+
     public void RecordPanelLogin(string ip, string? location, string username, bool success, string detail)
     {
         AddAudit(new(DateTimeOffset.UtcNow, "login", $"{username} · {ip}", success, detail, location));
         _logger.LogInformation("Finesse panel login for {Username} from {Ip} ({Location}), success={Success}", username, ip, location ?? "location unavailable", success);
     }
 
-    public async Task ExecuteCommandAsync(string action, string target, bool? isPublic, CancellationToken cancellationToken, string? reason = null)
+    public async Task ExecuteCommandAsync(string action, string target, bool? isPublic, CancellationToken cancellationToken, string? reason = null, string? senderName = null)
     {
-        await ExecuteAsync(action, target, isPublic, null, null, cancellationToken, reason);
+        await ExecuteAsync(action, target, isPublic, null, null, cancellationToken, reason, senderName: senderName);
     }
 
     public void RecordExternalAction(string action, string target, bool success, string detail)
@@ -94,19 +102,22 @@ public sealed class ManagementService : BackgroundService
             await foreach (var command in _commands.Reader.ReadAllAsync(stoppingToken))
             {
                 if (command.RequestToken.IsCancellationRequested) { command.Completion.TrySetCanceled(command.RequestToken); continue; }
+                AuditPlayer[]? commandPlayers = null;
                 try
                 {
-                    var result = await PerformAsync(command);
+                    var captured = command with { Players = CapturePlayers(command) };
+                    commandPlayers = captured.Players;
+                    var result = await PerformAsync(captured);
                     var detail = $"Completed: delivered={result.Delivered}, skipped={result.Skipped}, failed={result.Failed}";
                     if (!string.IsNullOrWhiteSpace(command.Reason)) detail += $"; reason={command.Reason.Trim()}";
-                    Record(command, result.Failed == 0, detail);
+                    Record(command with { Players = commandPlayers }, result.Failed == 0, detail);
                     command.Completion.TrySetResult(result);
                 }
                 catch (Exception ex)
                 {
                     var detail = ex is ManagementException ? ex.Message : "Operation failed";
                     if (!string.IsNullOrWhiteSpace(command.Reason)) detail += $"; reason={command.Reason.Trim()}";
-                    Record(command, false, detail);
+                    Record(command with { Players = commandPlayers }, false, detail);
                     _logger.LogWarning(ex, "Finesse command {Action} for {Target} failed", command.Action, command.Target);
                     command.Completion.TrySetException(ex);
                 }
@@ -181,11 +192,36 @@ public sealed class ManagementService : BackgroundService
         return new(1, 0, 0);
     }
 
+    private AuditPlayer[] CapturePlayers(Command command)
+    {
+        if (command.Action is "kick" or "ban")
+        {
+            var client = _clients.Clients.FirstOrDefault(c => c.Id.ToString() == command.Target);
+            return client is null ? [] : [new(client.Name, client.FriendCode, PlayerIdentity.NormalizeAddress(client.Connection?.EndPoint?.Address.ToString()))];
+        }
+        if (command.Action == "message" && command.RecipientClientId is { } recipientId)
+        {
+            var client = _games.Games.FirstOrDefault(g => g.Code.Code.Equals(command.Target, StringComparison.OrdinalIgnoreCase))?.GetClientPlayer(recipientId)?.Client;
+            return client is null ? [] : [new(client.Name, client.FriendCode, PlayerIdentity.NormalizeAddress(client.Connection?.EndPoint?.Address.ToString()))];
+        }
+        if (command.Action is "serverBan" or "unban")
+        {
+            var existing = command.Action == "unban" ? _bans.GetAll().Entries.FirstOrDefault(b => b.Id == command.Target) : null;
+            var kind = existing?.Kind ?? command.Ban?.Kind;
+            var value = existing?.Value ?? command.Ban?.Value;
+            if (value is null) return [];
+            // Store the exact rule, so offline bans and their removal remain attributable.
+            return [new(null, kind == "friendCode" ? value : null, kind == "ip" ? PlayerIdentity.NormalizeAddress(value) : null)];
+        }
+        return [];
+    }
+
     private void Record(Command command, bool success, string detail)
     {
+        if (!string.IsNullOrWhiteSpace(command.Ban?.Reason)) detail += $"; reason={command.Ban.Reason.Trim()}";
         if (command.RecipientClientId is { } recipientId) detail += $"; recipient={recipientId}";
         if (command.SenderName is { } sender) detail += $"; administrator={sender}";
-        AddAudit(new(DateTimeOffset.UtcNow, command.Action, command.Target, success, detail));
+        AddAudit(new(DateTimeOffset.UtcNow, command.Action, command.Target, success, detail, Players: command.Players, Reason: command.Reason ?? command.Ban?.Reason, Administrator: command.SenderName));
         _logger.LogInformation("Finesse audit: {Action} {Target}, success={Success}", command.Action, command.Target, success);
     }
 

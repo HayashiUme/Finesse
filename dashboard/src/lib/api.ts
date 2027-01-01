@@ -1,5 +1,5 @@
 import i18n, { LocalizedError } from '../localization/i18n.ts'
-import type { ChatArchive, ChatHistory, ChatSearchFilters, ChatSearchResult, AuditEntry, Connection, Snapshot, AuthUser, AuthChallenge, LoginResponse, ManagedUser, ReportFeed, BanFeed, BanRequest, CommandResult, ServerInfo, PluginInfo, ExtensionSummary, ExtensionPageData, HistoricalPlayer, PlayerActivityPage, PlayerActivityFilters } from '../types/types.ts'
+import type { ChatArchive, ChatHistory, ChatSearchFilters, ChatSearchResult, AuditEntry, Connection, Snapshot, AuthUser, AuthChallenge, LoginResponse, ManagedUser, ReportFeed, BanFeed, BanRequest, CommandResult, ServerInfo, PluginInfo, ExtensionSummary, ExtensionPageData, HistoricalPlayer, PlayerProfile, PlayerActivityPage, PlayerActivityFilters } from '../types/types.ts'
 
 export function normalizeConnection(value: Connection, enforceHttps = true): Connection {
   const name = value.name.trim()
@@ -113,16 +113,17 @@ export const fetchAudit = (connection: Connection, signal?: AbortSignal) => getJ
 export const fetchPlayerHistory = (connection: Connection, signal?: AbortSignal) => getJson<HistoricalPlayer[]>(connection, '/api/v1/player-history', signal)
 export const fetchPlayerActivities = (connection: Connection, filters: PlayerActivityFilters, offset: number, signal?: AbortSignal) => {
   const query = new URLSearchParams({ offset: String(offset), limit: '50' })
-  if (filters.q.trim()) query.set('q', filters.q.trim())
   if (filters.identity) query.set('identity', filters.identity)
-  if (filters.from) query.set('from', new Date(`${filters.from}T00:00:00`).toISOString())
-  if (filters.to) query.set('to', new Date(`${filters.to}T23:59:59.999`).toISOString())
+  if (filters.q.trim()) query.set('q', filters.q.trim())
+  if (filters.from) query.set('from', new Date(filters.from.length === 10 ? `${filters.from}T00:00:00` : filters.from).toISOString())
+  if (filters.to) query.set('to', new Date(filters.to.length === 10 ? `${filters.to}T23:59:59.999` : filters.to).toISOString())
   return getJson<PlayerActivityPage>(connection, `/api/v1/player-activities?${query}`, signal)
 }
 export const fetchReports = (connection: Connection, signal?: AbortSignal) => getJson<ReportFeed>(connection, '/api/v1/reports', signal)
 
 
 const authErrorKeys = {
+  playerProfileMissing: 'playerProfileMissing',
   chatCodeInvalid: 'chatCodeInvalid', chatDateInvalid: 'chatDateInvalid', chatCursorInvalid: 'chatCursorInvalid',
   chatArchiveUnavailable: 'chatArchiveUnavailable', chatRecipientInvalid: 'chatRecipientInvalid', chatRecipientUnavailable: 'chatRecipientUnavailable',
   banInvalid: 'banInvalid', banLimit: 'banLimit', banStoreUnavailable: 'banStoreUnavailable', messageInvalid: 'messageInvalid',
@@ -182,9 +183,13 @@ export const fetchExtensionPage = (connection: Connection, pluginId: string, pag
 export const runExtensionAction = (connection: Connection, pluginId: string, actionId: string, payload: object = {}) =>
   request(connection, `/api/v1/extensions/${encodeURIComponent(pluginId)}/actions/${encodeURIComponent(actionId)}`, payload, true, undefined, extensionLanguageHeader())
 
+export const fetchPlayerProfile = (connection: Connection, identity: string, signal?: AbortSignal) =>
+  getJson<PlayerProfile>(connection, `/api/v1/player-profile?${new URLSearchParams({ identity })}`, signal)
+
 export const fetchChatArchives = (connection: Connection, signal?: AbortSignal) => getJson<ChatArchive[]>(connection, '/api/v1/chats', signal)
 export const searchChats = (connection: Connection, filters: ChatSearchFilters, offset: number, signal?: AbortSignal) => {
   const query = new URLSearchParams()
+  if (filters.identity) query.set('identity', filters.identity)
   if (filters.q.trim()) query.set('q', filters.q.trim())
   if (filters.player.trim()) query.set('player', filters.player.trim())
   if (filters.code) query.set('code', filters.code)
