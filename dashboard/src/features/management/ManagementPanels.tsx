@@ -7,7 +7,7 @@ import { addBan, fetchBans, fetchChatArchives, fetchServerInfo, removeBan, searc
 import { errorMessage } from '../../localization/i18n.ts'
 import { Modal } from '../connections/ConnectionUI.tsx'
 import ReportsPanel from '../reports/ReportsPanel.tsx'
-import type { BanRequest, ChatMessage, ChatSearchFilters, Connection, Game, Player } from '../../types/types.ts'
+import type { BanRequest, ChatMessage, ChatSearchFilters, Connection, Game, HistoricalPlayer, Player } from '../../types/types.ts'
 import ChatPanel from '../chat/ChatPanel.tsx'
 import './management.css'
 
@@ -99,7 +99,7 @@ export function MessageComposer({ connection, code }: { connection: Connection; 
   </form>
 }
 
-export function MessagesPanel({ connection, games }: { connection: Connection; games: Game[] }) {
+export function MessagesPanel({ connection, games, onFindPlayer }: { connection: Connection; games: Game[]; onFindPlayer?: (query: string) => void }) {
   const { t, i18n } = useTranslation()
   const [code, setCode] = useState('')
   const [view, setView] = useState<'send' | 'search'>('send')
@@ -124,10 +124,10 @@ export function MessagesPanel({ connection, games }: { connection: Connection; g
     {archives.isError && <p className="setup-error" role="alert">{errorMessage(archives.error)}</p>}
     {view === 'send' ? <>
       <label className="message-destination">{t('messageDestination')}<select value={code} onChange={event => setCode(event.target.value)}><option value="">{t('allRooms')}</option>{codes.map(room => { const game = games.find(game => game.code === room); return <option key={room} value={room}>{room} · {game ? game.hostName ?? t('unknown') : t('roomOffline')}</option> })}</select></label>
-      {code ? <ChatPanel key={code} connection={connection} code={code} game={games.find(game => game.code === code)} /> : <MessageComposer connection={connection} />}
+      {code ? <ChatPanel key={code} connection={connection} code={code} game={games.find(game => game.code === code)} onFindPlayer={onFindPlayer} /> : <MessageComposer connection={connection} />}
     </> : selectedMessage ? <div className="chat-search-context">
       <button type="button" className="secondary-btn chat-search-back" onClick={() => setSelectedMessage(null)}><HistoryIcon size={14} />{t('chatSearchBack')}</button>
-      <ChatPanel key={`${selectedMessage.code}-${selectedMessage.id}`} connection={connection} code={selectedMessage.code} game={games.find(game => game.code === selectedMessage.code)} initialDate={selectedMessage.timestamp.slice(0, 10)} initialMessageId={selectedMessage.id} />
+      <ChatPanel key={`${selectedMessage.code}-${selectedMessage.id}`} connection={connection} code={selectedMessage.code} game={games.find(game => game.code === selectedMessage.code)} initialDate={selectedMessage.timestamp.slice(0, 10)} initialMessageId={selectedMessage.id} onFindPlayer={onFindPlayer} />
     </div> : <>
       <form className="chat-search-form" onSubmit={submitSearch}>
         <label>{t('chatSearchText')}<input value={filters.q} maxLength={200} onChange={event => setFilters({ ...filters, q: event.target.value })} /></label>
@@ -140,11 +140,11 @@ export function MessagesPanel({ connection, games }: { connection: Connection; g
       {search.isError && <p className="setup-error" role="alert">{errorMessage(search.error)}</p>}
       {search.data && <>
         <p className="chat-search-count">{t('chatSearchCount', { count: search.data.total })}</p>
-        {search.data.messages.length ? <div className="chat-search-results">{search.data.messages.map(entry => <button type="button" className="chat-search-result" key={`${entry.code}-${entry.id}`} onClick={() => setSelectedMessage(entry)}>
+        {search.data.messages.length ? <div className="chat-search-results">{search.data.messages.map(entry => <div className="chat-search-result-row" key={`${entry.code}-${entry.id}`}><button type="button" className="chat-search-result" onClick={() => setSelectedMessage(entry)}>
           <span className="chat-search-result-head"><b>{entry.senderName || t('unknown')}</b><span>{entry.code}</span><time dateTime={entry.timestamp}>{new Date(entry.timestamp).toLocaleString(i18n.resolvedLanguage)}</time></span>
           {entry.audience !== 'room' && <small>{t(entry.audience === 'host' ? 'chatToHost' : 'chatPrivate')} · {entry.recipientName || `#${entry.recipientClientId ?? '?'}`}</small>}
           <span className="chat-search-result-message">{entry.message}</span>
-        </button>)}</div> : <div className="chat-empty"><MessageSquare size={24} />{t('chatSearchEmpty')}</div>}
+        </button>{entry.source === 'player' && onFindPlayer && <button type="button" className="secondary-btn" onClick={() => onFindPlayer(entry.senderFriendCode || entry.senderAddress || entry.senderName)}>{t('locatePlayer')}</button>}</div>)}</div> : <div className="chat-empty"><MessageSquare size={24} />{t('chatSearchEmpty')}</div>}
         <div className="chat-search-pagination"><button type="button" className="secondary-btn" disabled={offset === 0 || search.isFetching} onClick={() => setOffset(Math.max(0, offset - 50))}>{t('chatSearchPrevious')}</button><span>{offset + 1}–{Math.min(offset + search.data.messages.length, search.data.total)} / {search.data.total}</span><button type="button" className="secondary-btn" disabled={offset + 50 >= search.data.total || search.isFetching} onClick={() => setOffset(offset + 50)}>{t('chatSearchNext')}</button></div>
       </>}
     </>}
@@ -162,8 +162,22 @@ export function ServerInfoPanel({ connection }: { connection: Connection }) {
   ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? t('unknown')}</dd></div>)}</dl>}</section>
 }
 
-export function PlayerDetails({ player, connection }: { player: Player; connection: Connection }) {
-  const { t } = useTranslation()
+export function PlayerDetails({ player, connection, history }: {
+  player: Pick<Player, 'name' | 'address' | 'friendCode' | 'version' | 'platform' | 'language'>
+  connection: Connection
+  history?: HistoricalPlayer
+}) {
+  const { t, i18n } = useTranslation()
   const [ban, setBan] = useState(false)
-  return <><dl className="system-grid player-details">{[[t('player'), player.name], [t('ipAddress'), player.address], [t('friendCode'), player.friendCode], [t('clientVersion'), player.version], [t('clientPlatform'), player.platform], [t('clientLanguage'), player.language]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || t('unknown')}</dd></div>)}</dl><p className="modal-copy">{t('friendCodeNote')}</p>{(player.address || player.friendCode) && <button className="danger-btn" onClick={() => setBan(!ban)}><Ban size={14} />{t('addServerBan')}</button>}{ban && <BanEditor connection={connection} initial={{ kind: player.address ? 'ip' : 'friendCode', value: player.address ?? player.friendCode ?? '' }} onSaved={() => setBan(false)} />}</>
+  const details = [
+    [t('player'), player.name], [t('ipAddress'), player.address],
+    ...(player.friendCode?.trim() ? [[t('friendCode'), player.friendCode]] : []),
+    [t('clientVersion'), player.version], [t('clientPlatform'), player.platform], [t('clientLanguage'), player.language],
+    ...(history ? [
+      [t('playerFirstSeen'), new Date(history.firstSeenAt).toLocaleString(i18n.resolvedLanguage)],
+      [t('playerLastConnected'), new Date(history.lastConnectedAt).toLocaleString(i18n.resolvedLanguage)],
+      [t('playerConnections'), new Intl.NumberFormat(i18n.resolvedLanguage).format(history.connections)],
+    ] : []),
+  ]
+  return <><dl className="system-grid player-details">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || t('unknown')}</dd></div>)}</dl><p className="modal-copy">{t('friendCodeNote')}</p>{(player.address || player.friendCode) && <button className="danger-btn" onClick={() => setBan(!ban)}><Ban size={14} />{t('addServerBan')}</button>}{ban && <BanEditor connection={connection} initial={{ kind: player.address ? 'ip' : 'friendCode', value: player.address ?? player.friendCode ?? '' }} onSaved={() => setBan(false)} />}</>
 }

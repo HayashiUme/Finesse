@@ -20,17 +20,19 @@ public sealed class ReportService : BackgroundService, ICustomRootMessage
     private readonly Channel<bool> _saveRequests = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
     private readonly ICustomMessageManager<ICustomRootMessage> _messages;
     private readonly ILogger<ReportService> _logger;
+    private readonly PlayerHistoryService? _playerHistory;
     private readonly IMessageWriterProvider _writers;
     private readonly string _path;
     private readonly IDataStore<ReportDto[]> _store;
     private IDisposable? _registration;
     private bool _persistenceAvailable = true;
 
-    public ReportService(ICustomMessageManager<ICustomRootMessage> messages, IMessageWriterProvider writers, ILogger<ReportService> logger, string? path = null)
+    public ReportService(ICustomMessageManager<ICustomRootMessage> messages, IMessageWriterProvider writers, ILogger<ReportService> logger, string? path = null, PlayerHistoryService? playerHistory = null)
     {
         _messages = messages;
         _writers = writers;
         _logger = logger;
+        _playerHistory = playerHistory;
         _path = path ?? FinesseDataPaths.GetFile("reports.json", "finesse-reports.json");
         _store = new JsonFileDataStore<ReportDto[]>(_path);
         try
@@ -105,6 +107,7 @@ public sealed class ReportService : BackgroundService, ICustomRootMessage
                 else
                 {
                     cooldown.LastReport = now;
+                    _playerHistory?.RecordReport(client, game.Code.Code);
                     var entry = new ReportDto(DateTimeOffset.UtcNow, game.Code.Code, client.Name, client.FriendCode, target.Name, target.FriendCode, Reasons[reason], "Reported");
                     lock (_gate)
                     {

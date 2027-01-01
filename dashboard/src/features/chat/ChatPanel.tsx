@@ -9,16 +9,16 @@ import type { Connection, Game } from '../../types/types.ts'
 import '../management/management.css'
 import './chat.css'
 
-export default function ChatPanel({ connection, code, game, initialDate = '', initialMessageId }: { connection: Connection; code: string; game?: Game; initialDate?: string; initialMessageId?: string }) {
+export default function ChatPanel({ connection, code, game, initialDate = '', initialMessageId, onFindPlayer }: { connection: Connection; code: string; game?: Game; initialDate?: string; initialMessageId?: string; onFindPlayer?: (query: string) => void }) {
   const { t } = useTranslation()
   const [date, setDate] = useState(initialDate)
   return <div className="room-chat">
-    <ChatTimeline connection={connection} code={code} game={game} date={date} onDate={setDate} initialMessageId={initialMessageId} />
+    <ChatTimeline connection={connection} code={code} game={game} date={date} onDate={setDate} initialMessageId={initialMessageId} onFindPlayer={onFindPlayer} />
     {!game && <p className="chat-offline">{t('chatArchiveOnly')}</p>}
   </div>
 }
 
-function ChatTimeline({ connection, code, game, date, onDate, initialMessageId }: { connection: Connection; code: string; game?: Game; date: string; onDate: (date: string) => void; initialMessageId?: string }) {
+function ChatTimeline({ connection, code, game, date, onDate, initialMessageId, onFindPlayer }: { connection: Connection; code: string; game?: Game; date: string; onDate: (date: string) => void; initialMessageId?: string; onFindPlayer?: (query: string) => void }) {
   const { t, i18n } = useTranslation()
   const client = useQueryClient()
   const [message, setMessage] = useState('')
@@ -94,7 +94,7 @@ function ChatTimeline({ connection, code, game, date, onDate, initialMessageId }
       {messages.map((entry, index) => <div key={entry.id}>
         {(index === 0 || messages[index - 1].sessionId !== entry.sessionId) && <div className="chat-session">{t('chatSession')} · {new Date(entry.timestamp).toLocaleString(i18n.resolvedLanguage)}</div>}
         <article data-chat-message={entry.id} className={`chat-entry ${entry.source === 'panel' ? 'chat-from-panel' : ''} ${entry.id === initialMessageId ? 'chat-entry-target' : ''}`}>
-          <div className="chat-entry-meta"><b>{entry.senderName || t('unknown')}</b>{entry.source === 'panel' && <span className="chat-badge">{t('chatPanel')}</span>}<time dateTime={entry.timestamp}>{new Date(entry.timestamp).toLocaleTimeString(i18n.resolvedLanguage)}</time></div>
+          <div className="chat-entry-meta">{entry.source === 'player' && onFindPlayer ? <button type="button" className="player-info-button" onClick={() => onFindPlayer(entry.senderFriendCode || entry.senderAddress || entry.senderName)}>{entry.senderName || t('unknown')}</button> : <b>{entry.senderName || t('unknown')}</b>}{entry.source === 'panel' && <span className="chat-badge">{t('chatPanel')}</span>}<time dateTime={entry.timestamp}>{new Date(entry.timestamp).toLocaleTimeString(i18n.resolvedLanguage)}</time></div>
           {entry.audience !== 'room' && <div className="chat-audience">{t(entry.audience === 'host' ? 'chatToHost' : 'chatPrivate')} · {entry.recipientName || (entry.recipientClientId == null ? t('unknown') : `#${entry.recipientClientId}`)}</div>}
           <p className="chat-bubble">{entry.message}</p>
         </article>

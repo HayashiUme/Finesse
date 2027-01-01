@@ -1,9 +1,9 @@
 import { MotionContent, Presence, TabBar, Toast } from '../../components/Motion.tsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, ArrowUpRight, Ban, ClipboardList, Gamepad2, Globe2, LoaderCircle, LogOut, MessageSquare, Plug, RefreshCw, Search, Settings2, ShieldCheck, Users, WifiOff } from 'lucide-react'
-import { fetchAudit, fetchPlugins, fetchSnapshot, gameAction, playerAction } from '../../lib/api.ts'
+import { fetchAudit, fetchPlayerActivities, fetchPlayerHistory, fetchPlugins, fetchSnapshot, gameAction, playerAction } from '../../lib/api.ts'
 import { useRealtime } from './useRealtime.ts'
 import { errorMessage, LocalizedError, type TranslationKey } from '../../localization/i18n.ts'
 import AppShell, { type WorkspaceProps } from '../../components/AppShell.tsx'
@@ -19,11 +19,12 @@ import type { Game, Player, Snapshot, Connection } from '../../types/types.ts'
 import './telemetry.css'
 import { useAuth } from '../auth/auth.tsx'
 
-const titles = { dashboard: 'navDashboard', players: 'titlePlayers', games: 'titleGames', audit: 'navAudit', moderation: 'navModeration', messages: 'navMessages', plugins: 'navPlugins', interface: 'navInterface', extensions: 'navExtensions' } as const
+const titles = { dashboard: 'navDashboard', players: 'navPlayers', games: 'titleGames', audit: 'navAudit', moderation: 'navModeration', messages: 'navMessages', plugins: 'navPlugins', interface: 'navInterface', extensions: 'navExtensions' } as const
 const filters = [{ id: 'all', label: 'filterAll' }, { id: 'lobby', label: 'lobby' }, { id: 'playing', label: 'playing' }] as const
 type Filter = typeof filters[number]['id']
 const gameStates: Record<string, Extract<TranslationKey, `state${string}`>> = { NotStarted: 'stateWaiting', Starting: 'stateStarting', Started: 'stateStarted', Ended: 'stateEnded', Destroyed: 'stateDestroyed' }
 const actionNames: Record<string, Extract<TranslationKey, `action${string}`>> = { login: 'actionPanelLogin', kick: 'actionKick', ban: 'actionBan', privacy: 'actionPrivacy', close: 'actionClose', serverBan: 'actionServerBan', unban: 'actionUnban', broadcast: 'actionBroadcast', message: 'actionMessage', pluginEnable: 'actionPluginEnable', pluginDisable: 'actionPluginDisable', pluginDelete: 'actionPluginDelete' }
+const playerEventNames: Record<string, Extract<TranslationKey, `playerEvent${string}`>> = { connected: 'playerEventConnected', joined: 'playerEventJoined', left: 'playerEventLeft', chat: 'playerEventChat', taskCompleted: 'playerEventTaskCompleted', ventEntered: 'playerEventVentEntered', ventExited: 'playerEventVentExited', meetingStarted: 'playerEventMeetingStarted', voted: 'playerEventVoted', murdered: 'playerEventMurdered', reported: 'playerEventReported' }
 const auditDetails: Record<string, Extract<TranslationKey, `audit${string}`>> = {
   Completed: 'auditCompleted', 'Player not found': 'auditPlayerMissing', 'Room not found': 'auditRoomMissing',
   'Player must be in a room for a room ban': 'auditRoomRequired', 'Operation failed': 'auditFailed',
@@ -37,6 +38,14 @@ export default function ServerWorkspace({ connection, view, ...shell }: Workspac
   const [selectedCode, setSelectedCode] = useState<string | null>(null)
   const [chatCode, setChatCode] = useState<string | null>(null)
   const [selectedPlayerId, setSelectedPlayerId] = useState<number | null>(null)
+  const [selectedHistoryIdentity, setSelectedHistoryIdentity] = useState<string | null>(null)
+  const [playersTab, setPlayersTab] = useState<'current' | 'history'>('current')
+  const [auditTab, setAuditTab] = useState<'server' | 'players'>('server')
+  const [activitySearch, setActivitySearch] = useState('')
+  const [activityFrom, setActivityFrom] = useState('')
+  const [activityTo, setActivityTo] = useState('')
+  const [activityOffset, setActivityOffset] = useState(0)
+  const pendingPlayerSearch = useRef<string | null>(null)
   const [kickTarget, setKickTarget] = useState<Player | null>(null)
   const [kickReason, setKickReason] = useState('')
   const [pending, setPending] = useState(false)
@@ -49,6 +58,8 @@ export default function ServerWorkspace({ connection, view, ...shell }: Workspac
   })
   const connected = Boolean(connection && query.isSuccess)
   const audit = useQuery({ queryKey: ['audit', connection], queryFn: ({ signal }) => fetchAudit(connection, signal), enabled: connected && (view === 'audit' || view === 'dashboard'), retry: false, refetchInterval: 1000 })
+  const playerHistory = useQuery({ queryKey: ['player-history', connection], queryFn: ({ signal }) => fetchPlayerHistory(connection, signal), enabled: connected && ((view === 'players' && playersTab === 'history') || selectedHistoryIdentity !== null), retry: false, refetchInterval: 5000 })
+  const playerActivities = useQuery({ queryKey: ['player-activities', connection, activitySearch, activityFrom, activityTo, activityOffset], queryFn: ({ signal }) => fetchPlayerActivities(connection, { q: activitySearch, from: activityFrom, to: activityTo }, activityOffset, signal), enabled: connected && view === 'audit' && auditTab === 'players', retry: false, refetchInterval: 3000 })
 
   const players = query.data?.players ?? []
   const games = query.data?.games ?? []
@@ -58,6 +69,9 @@ export default function ServerWorkspace({ connection, view, ...shell }: Workspac
   const canManagePlugins = auth.sessions[connection.id]?.user.role === 'superadmin'
   const number = (value: number) => new Intl.NumberFormat(i18n.resolvedLanguage).format(value)
   const filteredPlayers = useMemo(() => players.filter(p => [p.name, p.clientId, p.gameCode, p.address, p.friendCode, p.platform].join(' ').toLowerCase().includes(search.toLowerCase())), [players, search])
+  const filteredHistory = useMemo(() => (playerHistory.data ?? []).filter(p => [p.name, ...(p.names ?? []), p.identity, p.address, ...(p.addresses ?? []), p.friendCode, p.version, p.platform].join(' ').toLowerCase().includes(search.toLowerCase())), [playerHistory.data, search])
+  const selectedHistoryPlayer = playerHistory.data?.find(p => p.identity === selectedHistoryIdentity)
+  const filteredActivities = playerActivities.data?.entries ?? []
   const filteredGames = useMemo(() => activeGames.filter(g => (filter === 'all' || (filter === 'playing' ? g.state === 'Started' : g.state === 'NotStarted')) && `${g.code} ${g.hostName ?? ''}`.toLowerCase().includes(view === 'games' ? search.toLowerCase() : '')), [activeGames, filter, search, view])
 
   function formatUptime(seconds: number) {
@@ -67,7 +81,21 @@ export default function ServerWorkspace({ connection, view, ...shell }: Workspac
     return days ? t('uptimeDays', { days, hours }) : t('uptimeHours', { hours, minutes })
   }
 
-  useEffect(() => { setSearch('') }, [view])
+  useEffect(() => {
+    if (view === 'players' && pendingPlayerSearch.current !== null) {
+      setSearch(pendingPlayerSearch.current)
+      pendingPlayerSearch.current = null
+    } else {
+      setSearch('')
+    }
+  }, [view])
+
+  function findChatPlayer(query: string) {
+    setChatCode(null)
+    setPlayersTab('history')
+    pendingPlayerSearch.current = query
+    shell.onNavigate('players')
+  }
 
   async function perform(operation: () => Promise<void>, success: LocalizedError) {
     if (pending) return
@@ -125,7 +153,7 @@ export default function ServerWorkspace({ connection, view, ...shell }: Workspac
         <div className="page-heading"><div><h1>{t(titles[view])}</h1></div><div className="heading-actions">{view === 'dashboard' && <button className="secondary-btn" onClick={() => shell.onEdit(connection)}><Settings2 size={16} />{t('connectionSettings')}</button>}</div></div>
 
         {view === 'moderation' && <ModerationPanel connection={connection} />}
-        {view === 'messages' && <MessagesPanel connection={connection} games={activeGames} />}
+        {view === 'messages' && <MessagesPanel connection={connection} games={activeGames} onFindPlayer={findChatPlayer} />}
         {view === 'plugins' && <PluginsPanel connection={connection} canManage={canManagePlugins} />}
         {view === 'interface' && <InterfacePage connection={connection} canManage={canManagePlugins} />}
         {view === 'extensions' && <ExtensionsPanel connection={connection} canManage={canManagePlugins} />}
@@ -137,16 +165,15 @@ export default function ServerWorkspace({ connection, view, ...shell }: Workspac
           <StatCard label={t('activeGames')} value={number(data.activeGames)} detail={t('totalGames', { count: data.totalGames })} icon={<Gamepad2 size={18} />} accent="lilac" />
         </section>}
 
-        {view === 'players' && <section className="section-block">
-          <div className="section-head"><div><div className="section-title"><h2>{t('navPlayers')}</h2><span className="count-tag">{number(players.length)}</span></div></div><div className="table-tools"><label className="search-box"><Search size={15} /><input aria-label={t('searchPlayers')} value={search} onChange={e => setSearch(e.target.value)} placeholder={t('searchPlayersPlaceholder')} /></label><button className="tool-btn" title={t('exportPlayers')} aria-label={t('exportPlayers')} onClick={exportPlayers}><ArrowDownToLine size={16} /></button></div></div>
-          <div className="table-wrap"><table><thead><tr><th>{t('player')}</th><th>{t('status')}</th><th>{t('room')}</th><th>{t('role')}</th><th className="actions-col">{t('actions')}</th></tr></thead><tbody>{filteredPlayers.map(player => <tr key={player.clientId}>
+        {view === 'players' && <section className="section-block player-history-panel">
+          <div className="section-head"><div><div className="section-title"><h2>{t('navPlayers')}</h2><span className="count-tag">{number(playersTab === 'current' ? players.length : playerHistory.data?.length ?? 0)}</span></div></div><div className="table-tools"><TabBar selectionKey={playersTab} className="segmented" role="tablist" aria-label={t('navPlayers')}><button type="button" role="tab" tabIndex={playersTab === 'current' ? 0 : -1} aria-selected={playersTab === 'current'} className={playersTab === 'current' ? 'selected' : ''} onClick={() => setPlayersTab('current')}>{t('playersCurrentTab')}</button><button type="button" role="tab" tabIndex={playersTab === 'history' ? 0 : -1} aria-selected={playersTab === 'history'} className={playersTab === 'history' ? 'selected' : ''} onClick={() => setPlayersTab('history')}>{t('playersHistoryTab')}</button></TabBar><label className="search-box"><Search size={15} /><input aria-label={t('searchPlayers')} value={search} onChange={e => setSearch(e.target.value)} placeholder={t(playersTab === 'history' ? 'searchPlayerHistoryPlaceholder' : 'searchPlayersPlaceholder')} /></label>{playersTab === 'current' && <button className="tool-btn" title={t('exportPlayers')} aria-label={t('exportPlayers')} onClick={exportPlayers}><ArrowDownToLine size={16} /></button>}</div></div>
+          {playersTab === 'current' ? <><div className="table-wrap"><table><thead><tr><th>{t('player')}</th><th>{t('status')}</th><th>{t('room')}</th><th>{t('role')}</th><th className="actions-col">{t('actions')}</th></tr></thead><tbody>{filteredPlayers.map(player => <tr key={player.clientId}>
             <td><div className="player-cell"><div className={`player-avatar hue-${player.clientId % 5}`}>{player.name.slice(0, 1).toUpperCase()}</div><div><button className="player-info-button" onClick={() => setSelectedPlayerId(player.clientId)}>{player.name}</button><small>{t('clientId', { id: player.clientId })}</small>{player.friendCode?.trim() && <span className="player-friend-code" title={t('friendCode')}>{player.friendCode}</span>}</div></div></td>
             <td><span className={`status-chip ${player.inGame ? 'playing' : 'lobby'}`}><span />{t(player.inGame ? 'playing' : player.gameCode ? 'lobby' : 'connected')}</span></td>
             <td>{player.gameCode ? <button className="room-code" onClick={() => setSelectedCode(player.gameCode)}>{player.gameCode}</button> : <span className="muted-text">{t('noRoom')}</span>}</td>
             <td>{player.isHost ? <span className="role-chip host"><ShieldCheck size={13} />{t('host')}</span> : <span className="muted-text">{t('player')}</span>}</td>
             <td><div className="row-actions"><button disabled={pending} title={t('kickPlayer')} aria-label={t('kickPlayer')} onClick={() => moderate(player, 'kick')}><LogOut size={15} /></button><button disabled={pending || !player.gameCode} title={t('banPlayer')} aria-label={t('banPlayer')} onClick={() => moderate(player, 'ban')}><Ban size={15} /></button></div></td>
-          </tr>)}</tbody></table>{filteredPlayers.length === 0 && <div className="empty-state"><Users size={24} /><span>{t(players.length ? 'noMatchingPlayers' : 'noOnlinePlayers')}</span></div>}</div>
-          <div className="table-footer"><button onClick={() => query.refetch()}><RefreshCw size={13} />{t('refreshList')}</button></div>
+          </tr>)}</tbody></table>{filteredPlayers.length === 0 && <div className="empty-state"><Users size={24} /><span>{t(players.length ? 'noMatchingPlayers' : 'noOnlinePlayers')}</span></div>}</div><div className="table-footer"><button onClick={() => query.refetch()}><RefreshCw size={13} />{t('refreshList')}</button></div></> : playerHistory.isError ? <div className="setup-error">{errorMessage(playerHistory.error)}</div> : playerHistory.isPending ? <div className="empty-state"><LoaderCircle className="spin" size={20} /></div> : <div className="table-wrap"><table><thead><tr><th>{t('player')}</th><th>{t('friendCode')}</th><th>IP</th><th>{t('playerConnections')}</th><th>{t('playerLastConnected')}</th><th className="actions-col">{t('actions')}</th></tr></thead><tbody>{filteredHistory.map(player => <tr key={player.identity}><td><button className="player-info-button" onClick={() => setSelectedHistoryIdentity(player.identity)}>{player.name}</button><small>{player.version ?? '—'} · {player.platform ?? '—'}</small></td><td>{player.friendCode ?? '—'}</td><td>{player.address ?? '—'}</td><td>{number(player.connections)}</td><td>{new Date(player.lastConnectedAt).toLocaleString(i18n.resolvedLanguage)}</td><td><button className="secondary-btn" onClick={() => setSelectedHistoryIdentity(player.identity)}>{t('playerDetails')}</button></td></tr>)}</tbody></table>{filteredHistory.length === 0 && <div className="empty-state"><Users size={24} /><span>{t(playerHistory.data?.length ? 'noMatchingPlayers' : 'noPlayerHistory')}</span></div>}</div>}
         </section>}
 
         {view === 'games' && <section className="section-block games-block">
@@ -155,8 +182,35 @@ export default function ServerWorkspace({ connection, view, ...shell }: Workspac
           {filteredGames.length === 0 && <div className="empty-state"><Gamepad2 size={24} /><span>{t('noGames')}</span></div>}
         </section>}
 
-        {view === 'audit' && <section className="section-block"><div className="section-head"><div><h2>{t('recentActions')}</h2></div></div>{audit.isError ? <div className="setup-error">{errorMessage(audit.error)}</div> : audit.isPending ? <div className="empty-state">{t('loadingAudit')}</div> : <div className="table-wrap"><table><thead><tr><th>{t('time')}</th><th>{t('action')}</th><th>{t('target')}</th><th>{t('loginLocation')}</th><th>{t('result')}</th></tr></thead><tbody>{audit.data?.map((entry, index) => <tr key={`${entry.timestamp}-${index}`}><td>{new Date(entry.timestamp).toLocaleString(i18n.resolvedLanguage)}</td><td>{actionNames[entry.action] ? t(actionNames[entry.action]) : entry.action}</td><td>{entry.target}</td><td>{entry.location === 'local' ? t('loginLocationLocal') : entry.location ?? '—'}</td><td title={auditDetails[entry.detail] ? t(auditDetails[entry.detail]) : entry.detail}>{t(entry.success ? 'success' : 'failure')}</td></tr>)}</tbody></table>{!audit.data?.length && <div className="empty-state"><ClipboardList size={24} /><span>{t('noAudit')}</span></div>}</div>}</section>}
-    <Presence>{chatCode !== null && <Modal title={t('roomChatTitle', { code: chatCode })} className="room-chat-modal" onClose={() => setChatCode(null)}><ChatPanel key={chatCode} connection={connection} code={chatCode} game={activeGames.find(game => game.code === chatCode)} /></Modal>}</Presence>
+        {view === 'audit' && <section className="section-block">
+          <div className="section-head"><div><h2>{t('recentActions')}</h2></div><TabBar selectionKey={auditTab} className="segmented" role="tablist" aria-label={t('navAudit')}><button type="button" role="tab" tabIndex={auditTab === 'server' ? 0 : -1} aria-selected={auditTab === 'server'} className={auditTab === 'server' ? 'selected' : ''} onClick={() => setAuditTab('server')}>{t('serverOperationsTab')}</button><button type="button" role="tab" tabIndex={auditTab === 'players' ? 0 : -1} aria-selected={auditTab === 'players'} className={auditTab === 'players' ? 'selected' : ''} onClick={() => setAuditTab('players')}>{t('playerActivityTab')}</button></TabBar></div>
+          {auditTab === 'server' ? (
+            audit.isError ? <div className="setup-error">{errorMessage(audit.error)}</div> : audit.isPending ? <div className="empty-state">{t('loadingAudit')}</div> : <div className="table-wrap"><table><thead><tr><th>{t('time')}</th><th>{t('action')}</th><th>{t('target')}</th><th>{t('loginLocation')}</th><th>{t('result')}</th></tr></thead><tbody>{audit.data?.map((entry, index) => <tr key={`${entry.timestamp}-${index}`}><td>{new Date(entry.timestamp).toLocaleString(i18n.resolvedLanguage)}</td><td>{actionNames[entry.action] ? t(actionNames[entry.action]) : entry.action}</td><td>{entry.target}</td><td>{entry.location === 'local' ? t('loginLocationLocal') : entry.location ?? '—'}</td><td title={auditDetails[entry.detail] ? t(auditDetails[entry.detail]) : entry.detail}>{t(entry.success ? 'success' : 'failure')}</td></tr>)}</tbody></table>{!audit.data?.length && <div className="empty-state"><ClipboardList size={24} /><span>{t('noAudit')}</span></div>}</div>
+          ) : <>
+            <div className="table-tools activity-filters">
+              <label className="search-box"><Search size={15} /><input aria-label={t('searchPlayerActivity')} value={activitySearch} onChange={event => { setActivitySearch(event.target.value); setActivityOffset(0) }} placeholder={t('searchPlayerActivityPlaceholder')} /></label>
+              <label>{t('fromDate')}<input type="date" value={activityFrom} onChange={event => { setActivityFrom(event.target.value); setActivityOffset(0) }} /></label>
+              <label>{t('toDate')}<input type="date" value={activityTo} min={activityFrom || undefined} onChange={event => { setActivityTo(event.target.value); setActivityOffset(0) }} /></label>
+            </div>
+            {playerActivities.isError ? <div className="setup-error" role="alert">{errorMessage(playerActivities.error)}</div> : playerActivities.isPending ? <div className="empty-state">{t('loadingAudit')}</div> : <>
+              <div className="table-wrap"><table>
+                <thead><tr><th>{t('time')}</th><th>{t('player')}</th><th>{t('action')}</th><th>{t('ipAddress')}</th><th>{t('friendCode')}</th><th>{t('room')}</th><th>{t('gameVersion')}</th></tr></thead>
+                <tbody>{filteredActivities.map((entry, index) => <tr key={`${entry.connectionId}-${entry.timestamp}-${index}`}>
+                  <td>{new Date(entry.timestamp).toLocaleString(i18n.resolvedLanguage)}</td>
+                  <td><button className="player-info-button" disabled={!entry.identity} onClick={() => setSelectedHistoryIdentity(entry.identity)}>{entry.name}</button></td>
+                  <td>{playerEventNames[entry.eventType] ? t(playerEventNames[entry.eventType]) : entry.eventType}</td>
+                  <td>{entry.address ?? '—'}</td><td>{entry.friendCode ?? '—'}</td><td>{entry.gameCode ?? '—'}</td><td>{entry.version ?? '—'}</td>
+                </tr>)}</tbody>
+              </table>{filteredActivities.length === 0 && <div className="empty-state"><ClipboardList size={24} /><span>{activitySearch || activityFrom || activityTo ? t('noMatchingPlayerActivity') : t('noPlayerActivity')}</span></div>}</div>
+              {Boolean(playerActivities.data?.total) && <div className="chat-search-pagination">
+                <button type="button" className="secondary-btn" disabled={activityOffset === 0 || playerActivities.isFetching} onClick={() => setActivityOffset(Math.max(0, activityOffset - 50))}>{t('chatSearchPrevious')}</button>
+                <span>{number(activityOffset + 1)}–{number(Math.min(activityOffset + filteredActivities.length, playerActivities.data?.total ?? 0))} / {number(playerActivities.data?.total ?? 0)}</span>
+                <button type="button" className="secondary-btn" disabled={activityOffset + 50 >= (playerActivities.data?.total ?? 0) || playerActivities.isFetching} onClick={() => setActivityOffset(activityOffset + 50)}>{t('chatSearchNext')}</button>
+              </div>}
+            </>}
+          </>}
+        </section>}
+    <Presence>{chatCode !== null && <Modal title={t('roomChatTitle', { code: chatCode })} className="room-chat-modal" onClose={() => setChatCode(null)}><ChatPanel key={chatCode} connection={connection} code={chatCode} game={activeGames.find(game => game.code === chatCode)} onFindPlayer={findChatPlayer} /></Modal>}</Presence>
     <Presence>{Boolean(selectedCode) && <Modal title={t('roomTitle', { code: selectedCode ?? '' })} className="room-detail-modal" onClose={() => setSelectedCode(null)}>{selectedGame ? <><dl className="room-info-grid">{[
       [t('roomHostIp'), selectedGame.hostAddress],
       [t('gameId'), selectedGame.gameId],
@@ -169,6 +223,9 @@ export default function ServerWorkspace({ connection, view, ...shell }: Workspac
       [t('roomLanguage'), selectedGame.language],
     ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value == null || value === '' ? t('unknown') : value}</dd></div>)}</dl><div className="room-detail-state"><span>{gameStates[selectedGame.state] ? t(gameStates[selectedGame.state]) : selectedGame.state}</span><span>{t(selectedGame.isPublic ? 'publicRoom' : 'privateRoom')}</span><span>{selectedGame.mode}</span></div><h3 className="room-players-heading">{t('roomPlayersSection')}</h3><div className="room-player-list">{selectedGame.players.map(p => <div key={p.clientId}><b>{p.name}</b><span>{p.isHost ? t('host') : `#${p.clientId}`}</span><button className="secondary-btn" disabled={pending} onClick={() => moderate(p, 'kick')}>{t('kick')}</button></div>)}</div><div className="modal-actions"><button className="secondary-btn" disabled={pending} onClick={() => manageGame(selectedGame, 'privacy')}>{t(selectedGame.isPublic ? 'makePrivate' : 'makePublic')}</button><button className="danger-btn" disabled={pending} onClick={() => manageGame(selectedGame, 'close')}>{t('clearRoom')}</button></div><p className="modal-copy">{t('clearRoomNote')}</p><div className="room-message"><button className="primary-btn" onClick={() => { setChatCode(selectedGame.code); setSelectedCode(null) }}><MessageSquare size={16} />{t('chat')}</button></div></> : <div className="empty-state">{t('roomOffline')}</div>}</Modal>}</Presence>
 
+    <Presence>{selectedHistoryIdentity !== null && <Modal title={t('playerDetails')} onClose={() => setSelectedHistoryIdentity(null)}>
+      {playerHistory.isError ? <p className="setup-error" role="alert">{errorMessage(playerHistory.error)}</p> : playerHistory.isPending ? <div className="empty-state"><LoaderCircle className="spin" size={20} /></div> : selectedHistoryPlayer ? <PlayerDetails key={selectedHistoryPlayer.identity} player={selectedHistoryPlayer} connection={connection} history={selectedHistoryPlayer} /> : <p className="modal-copy">{t('noPlayerHistory')}</p>}
+    </Modal>}</Presence>
     <Presence>{selectedPlayerId !== null && <Modal title={t('playerDetails')} onClose={() => setSelectedPlayerId(null)}>{selectedPlayer ? <PlayerDetails key={selectedPlayerId} player={selectedPlayer} connection={connection} /> : <p className="modal-copy">{t('playerOffline')}</p>}</Modal>}</Presence>
     <Presence>{kickTarget && <Modal title={t('kickPlayerTitle', { name: kickTarget.name })} onClose={() => { if (!pending) setKickTarget(null) }}><form className="kick-form" onSubmit={event => void submitKick(event)}><label>{t('kickReason')}<textarea autoFocus maxLength={200} rows={3} value={kickReason} onChange={event => setKickReason(event.target.value)} placeholder={t('kickReasonOptional')} /><small>{t('kickReasonHelp')}</small></label><div className="modal-actions"><button type="button" className="secondary-btn" disabled={pending} onClick={() => setKickTarget(null)}>{t('cancel')}</button><button className="danger-btn" disabled={pending}>{pending ? <LoaderCircle className="spin" size={15} /> : <LogOut size={15} />}{t(pending ? 'saving' : 'kickPlayer')}</button></div></form></Modal>}</Presence>
     <Presence>{notice && <Toast notificationKey={notice} onDismiss={() => setNotice(null)}><span>{errorMessage(notice)}</span></Toast>}</Presence>

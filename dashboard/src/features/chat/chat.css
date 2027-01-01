@@ -63,3 +63,27 @@
   .chat-search-context > .room-chat > .chat-composer { padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--line-soft); }
   .chat-search-context > .room-chat > .chat-composer .chat-draft textarea { min-height: 90px; }
 }
+
+.chat-search-result-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chat-search-result-row > .chat-search-result {
+  flex: 1;
+  min-width: 0;
+}
+.chat-search-result-row > .secondary-btn {
+  flex-shrink: 0;
+}
+@media (max-width: 700px) {
+  .chat-search-result-row {
+    flex-wrap: wrap;
+  }
+  .chat-search-result-row > .chat-search-result {
+    flex-basis: 100%;
+  }
+  .chat-search-result-row > .secondary-btn {
+    margin-left: auto;
+  }
+}

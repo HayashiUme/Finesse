@@ -27,6 +27,8 @@ public sealed class FinessePluginStartup : IPluginStartup
         services.AddSingleton<ReportService>();
         services.AddSingleton<BanService>();
         services.AddHostedService(provider => provider.GetRequiredService<ReportService>());
+        services.AddSingleton<PlayerHistoryService>();
+        services.AddHostedService(provider => provider.GetRequiredService<PlayerHistoryService>());
         services.AddSingleton<ChatService>();
         services.AddHostedService(provider => provider.GetRequiredService<ChatService>());
         services.AddSingleton<ManagementService>();

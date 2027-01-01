@@ -14,7 +14,7 @@ namespace Finesse.Plugin;
 
 public sealed record ChatMessageDto(string Id, DateTimeOffset Timestamp, string Code, string SessionId,
     string Source, int? SenderClientId, string SenderName, string Message, string Audience,
-    int? RecipientClientId, string? RecipientName);
+    int? RecipientClientId, string? RecipientName, string? SenderFriendCode = null, string? SenderAddress = null);
 public sealed record ChatHistoryDto(string Code, string Date, string[] Dates, ChatMessageDto[] Messages, bool HasMore);
 public sealed record ChatArchiveDto(string Code, string[] Dates);
 public sealed record ChatSearchResultDto(ChatMessageDto[] Messages, int Total, int Offset, int Limit);
@@ -47,19 +47,22 @@ public sealed class ChatService : BackgroundService, IEventListener
     {
         if (e.IsCancelled) return;
         var host = e.Game.Host;
+        var client = e.ClientPlayer.Client;
+        var address = client.Connection?.EndPoint?.Address;
+        if (address?.IsIPv4MappedToIPv6 == true) address = address.MapToIPv4();
         Capture(e.Game, "player", e.ClientPlayer.Client.Id, e.ClientPlayer.Client.Name, e.Message,
             e.SendToAllPlayers ? "room" : "host", e.SendToAllPlayers ? null : host?.Client.Id,
-            e.SendToAllPlayers ? null : host?.Client.Name);
+            e.SendToAllPlayers ? null : host?.Client.Name, client.FriendCode, address?.ToString());
     }
 
     public void RecordPanelMessage(IGame game, string senderName, string message, int? recipientId, string? recipientName) =>
         Capture(game, "panel", null, senderName, message, recipientId is null ? "room" : "private", recipientId, recipientName);
 
     private void Capture(IGame game, string source, int? senderId, string senderName, string message,
-        string audience, int? recipientId, string? recipientName)
+        string audience, int? recipientId, string? recipientName, string? senderFriendCode = null, string? senderAddress = null)
     {
         var entry = new ChatMessageDto(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, NormalizeCode(game.Code.Code),
-            _sessions.GetValue(game, _ => new RoomSession()).Id, source, senderId, senderName, message, audience, recipientId, recipientName);
+            _sessions.GetValue(game, _ => new RoomSession()).Id, source, senderId, senderName, message, audience, recipientId, recipientName, senderFriendCode, senderAddress);
         if (!_queue.Writer.TryWrite(entry))
             _logger.LogError("Finesse chat queue is full or closed. Message {Id} in {Code} could not be archived.", entry.Id, entry.Code);
     }

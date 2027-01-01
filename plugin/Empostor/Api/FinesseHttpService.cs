@@ -16,6 +16,7 @@ public sealed class FinesseHttpService : BackgroundService
     private readonly SnapshotService _snapshots;
     private readonly ReportService _reports;
     private readonly ChatService _chats;
+    private readonly PlayerHistoryService _playerHistory;
     private readonly ManagementService _management;
     private readonly PluginManagementService? _plugins;
     private readonly InterfaceService _interfaces;
@@ -33,6 +34,7 @@ public sealed class FinesseHttpService : BackgroundService
         InterfaceService interfaces,
         ExtensionPluginService extensions,
         ChatService chats,
+        PlayerHistoryService playerHistory,
         PluginManagementService? plugins = null)
     {
         _options = options;
@@ -40,6 +42,7 @@ public sealed class FinesseHttpService : BackgroundService
         _snapshots = snapshots;
         _reports = reports;
         _chats = chats;
+        _playerHistory = playerHistory;
         _interfaces = interfaces;
         _extensions = extensions;
         _management = management;
@@ -417,6 +420,19 @@ public sealed class FinesseHttpService : BackgroundService
         else if (request.HttpMethod == "GET" && path == "/api/v1/audit")
         {
             await WriteJsonAsync(context.Response, _management.GetAudit());
+        }
+        else if (request.HttpMethod == "GET" && path == "/api/v1/player-history")
+        {
+            await WriteJsonAsync(context.Response, _playerHistory.GetPlayers());
+        }
+        else if (request.HttpMethod == "GET" && path == "/api/v1/player-activities")
+        {
+            var query = request.QueryString;
+            DateTimeOffset? from = DateTimeOffset.TryParse(query["from"], out var start) ? start : null;
+            DateTimeOffset? to = DateTimeOffset.TryParse(query["to"], out var end) ? end : null;
+            var offset = int.TryParse(query["offset"], out var parsedOffset) ? parsedOffset : 0;
+            var limit = int.TryParse(query["limit"], out var parsedLimit) ? parsedLimit : 50;
+            await WriteJsonAsync(context.Response, _playerHistory.GetActivities(query["q"], query["identity"], from, to, offset, limit));
         }
         else if (request.HttpMethod == "DELETE" && path.StartsWith("/api/v1/bans/", StringComparison.Ordinal))
         {

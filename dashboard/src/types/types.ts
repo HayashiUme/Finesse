@@ -51,6 +51,10 @@ export type WorkspaceView = 'dashboard' | 'players' | 'games' | 'moderation' | '
 export type AppView = WorkspaceView | 'settings' | 'servers' | 'login' | 'account'
 
 export type AuditEntry = { timestamp: string; action: string; target: string; success: boolean; detail: string; location?: string | null }
+export type HistoricalPlayer = { identity: string; name: string; friendCode?: string | null; address?: string | null; version?: string | null; platform?: string | null; language?: string | null; firstSeenAt: string; lastConnectedAt: string; connections: number; addresses?: string[]; names?: string[] }
+export type PlayerActivity = { timestamp: string; eventType: string; clientId: number; name: string; friendCode?: string | null; address?: string | null; version?: string | null; platform?: string | null; language?: string | null; gameCode?: string | null; connectionId: string; identity: string }
+export type PlayerActivityPage = { entries: PlayerActivity[]; total: number; offset: number; limit: number }
+export type PlayerActivityFilters = { q: string; from: string; to: string; identity?: string }
 export type PanelLogin = { ip: string; location: string | null; timestamp: string }
 
 export type AuthUser = { id: string; username: string; role: 'superadmin' | 'admin'; avatar: string | null }
@@ -75,6 +79,7 @@ export type ExtensionPageData = { pluginId: string; pageId: string; data: unknow
 export type ChatMessage = {
   id: string; timestamp: string; code: string; sessionId: string
   source: 'player' | 'panel'; senderClientId: number | null; senderName: string; message: string
+  senderFriendCode?: string | null; senderAddress?: string | null
   audience: 'room' | 'private' | 'host'; recipientClientId: number | null; recipientName: string | null
 }
 export type ChatHistory = { code: string; date: string; dates: string[]; messages: ChatMessage[]; hasMore: boolean }

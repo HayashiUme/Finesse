@@ -1,5 +1,5 @@
 import i18n, { LocalizedError } from '../localization/i18n.ts'
-import type { ChatArchive, ChatHistory, ChatSearchFilters, ChatSearchResult, AuditEntry, Connection, Snapshot, AuthUser, AuthChallenge, LoginResponse, ManagedUser, ReportFeed, BanFeed, BanRequest, CommandResult, ServerInfo, PluginInfo, ExtensionSummary, ExtensionPageData } from '../types/types.ts'
+import type { ChatArchive, ChatHistory, ChatSearchFilters, ChatSearchResult, AuditEntry, Connection, Snapshot, AuthUser, AuthChallenge, LoginResponse, ManagedUser, ReportFeed, BanFeed, BanRequest, CommandResult, ServerInfo, PluginInfo, ExtensionSummary, ExtensionPageData, HistoricalPlayer, PlayerActivityPage, PlayerActivityFilters } from '../types/types.ts'
 
 export function normalizeConnection(value: Connection, enforceHttps = true): Connection {
   const name = value.name.trim()
@@ -110,6 +110,15 @@ export async function fetchOverview(connection: Connection, signal?: AbortSignal
 }
 
 export const fetchAudit = (connection: Connection, signal?: AbortSignal) => getJson<AuditEntry[]>(connection, '/api/v1/audit', signal)
+export const fetchPlayerHistory = (connection: Connection, signal?: AbortSignal) => getJson<HistoricalPlayer[]>(connection, '/api/v1/player-history', signal)
+export const fetchPlayerActivities = (connection: Connection, filters: PlayerActivityFilters, offset: number, signal?: AbortSignal) => {
+  const query = new URLSearchParams({ offset: String(offset), limit: '50' })
+  if (filters.q.trim()) query.set('q', filters.q.trim())
+  if (filters.identity) query.set('identity', filters.identity)
+  if (filters.from) query.set('from', new Date(`${filters.from}T00:00:00`).toISOString())
+  if (filters.to) query.set('to', new Date(`${filters.to}T23:59:59.999`).toISOString())
+  return getJson<PlayerActivityPage>(connection, `/api/v1/player-activities?${query}`, signal)
+}
 export const fetchReports = (connection: Connection, signal?: AbortSignal) => getJson<ReportFeed>(connection, '/api/v1/reports', signal)
 
 

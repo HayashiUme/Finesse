@@ -34,3 +34,75 @@
   .process-gauge-ring { width: 104px; height: 104px; }
 }
 @media(prefers-reduced-motion:reduce) { .gauge-fill { transition: none; } }
+
+.player-history-panel .section-head,
+.player-history-panel .table-tools {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.player-history-panel .table-tools {
+  margin-left: auto;
+}
+.player-history-panel .search-box {
+  width: clamp(160px, 20vw, 280px);
+}
+.player-history-panel td small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.table-tools.activity-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(145px, 180px));
+  align-items: end;
+  gap: 14px;
+  padding: 0 20px 18px;
+}
+.activity-filters .search-box {
+  width: auto;
+  height: 38px;
+  min-width: 0;
+}
+.activity-filters > label:not(.search-box) {
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.activity-filters input[type="date"] {
+  min-width: 140px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  font: inherit;
+}
+.activity-filters input[type="date"]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .player-history-panel .table-tools {
+    width: 100%;
+    margin-left: 0;
+  }
+  .player-history-panel .table-tools .search-box {
+    flex: 1 1 160px;
+  }
+  .table-tools.activity-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0 12px 16px;
+  }
+  .activity-filters .search-box {
+    grid-column: 1 / -1;
+  }
+  .activity-filters > label:not(.search-box) {
+    min-width: 0;
+  }
+  .activity-filters input[type="date"] {
+    width: 100%;
+    min-width: 0;
+  }
+}
